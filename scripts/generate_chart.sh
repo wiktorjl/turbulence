@@ -10,6 +10,19 @@ DATE=$(date +%Y-%m-%d)
 LOG_FILE="${OUTPUT_DIR}/generate_chart.log"
 NTFY_TOPIC="ntfy.sh/WiktorAI"
 
+# On an unhandled error, log it and send a generic notification. The topic is
+# public, so the message carries no details.
+on_error() {
+  local code=$?
+  trap - ERR
+  echo "[${DATE} $(date +%H:%M:%S)] ERROR: run failed at line $1 (exit ${code})" >> "$LOG_FILE" || true
+  curl -s --max-time 30 \
+    -H "Title: Turbulence: daily run failed" \
+    -d "The daily turbulence run did not complete. Check the log." \
+    "https://${NTFY_TOPIC}" > /dev/null 2>&1 || true
+}
+trap 'on_error $LINENO' ERR
+
 mkdir -p "$OUTPUT_DIR"
 
 source "$VENV"
@@ -19,7 +32,11 @@ echo "[${DATE} $(date +%H:%M:%S)] Starting chart generation" >> "$LOG_FILE"
 # Fetch latest data then generate YTD chart
 turbulence fetch-data >> "$LOG_FILE" 2>&1
 turbulence compute >> "$LOG_FILE" 2>&1
-turbulence chart --ytd --output "${OUTPUT_DIR}/turbulence_${DATE}.png" >> "$LOG_FILE" 2>&1
+# Early in January there may be no rows for this year yet, so fall back to 3 months
+if ! turbulence chart --ytd --output "${OUTPUT_DIR}/turbulence_${DATE}.png" >> "$LOG_FILE" 2>&1; then
+  echo "[${DATE} $(date +%H:%M:%S)] YTD chart failed, falling back to last 3 months" >> "$LOG_FILE"
+  turbulence chart --last-3m --output "${OUTPUT_DIR}/turbulence_${DATE}.png" >> "$LOG_FILE" 2>&1
+fi
 
 # Also maintain a "latest" symlink
 ln -sf "turbulence_${DATE}.png" "${OUTPUT_DIR}/turbulence_latest.png"
@@ -85,7 +102,3 @@ curl -s \
   "https://${NTFY_TOPIC}" >> "$LOG_FILE" 2>&1
 
 echo "[${DATE} $(date +%H:%M:%S)] Notification sent to ${NTFY_TOPIC}" >> "$LOG_FILE"
-
-# Upload results to PostgreSQL
-turbulence upload-db --existing >> "$LOG_FILE" 2>&1
-echo "[${DATE} $(date +%H:%M:%S)] Database upload complete" >> "$LOG_FILE"

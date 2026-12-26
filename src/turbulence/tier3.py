@@ -196,6 +196,8 @@ class RegimeClustering:
 
     Uses GMM to cluster market states based on multi-asset features.
     Identifies distinct regimes (e.g., calm, volatile, crisis).
+    Regimes are numbered by mean volatility (0 = calmest), so labels keep
+    their meaning across refits.
     """
 
     def __init__(self, n_regimes: int = 3, feature_window: int = 20,
@@ -219,6 +221,7 @@ class RegimeClustering:
         self.covariance_type = covariance_type
         self.random_state = random_state
         self.gmm = None
+        self.regime_order = None
         self.scaler_mean = None
         self.scaler_std = None
 
@@ -291,9 +294,10 @@ class RegimeClustering:
         -------
         self
         """
-        # Create features
-        features = self._create_features(returns)
+        return self._fit_features(self._create_features(returns))
 
+    def _fit_features(self, features: pd.DataFrame) -> 'RegimeClustering':
+        """Fit GMM to features from _create_features()."""
         # Remove NaN rows
         features_clean = features.dropna()
 
@@ -318,6 +322,10 @@ class RegimeClustering:
         )
         self.gmm.fit(features_scaled.values)
 
+        # GMM component numbers are arbitrary: order them by mean volatility
+        vol_col = features_clean.columns.get_loc('volatility')
+        self.regime_order = np.argsort(self.gmm.means_[:, vol_col])
+
         return self
 
     def predict(self, returns: pd.DataFrame) -> Tuple[pd.Series, pd.DataFrame]:
@@ -332,20 +340,24 @@ class RegimeClustering:
         Returns
         -------
         regimes : pd.Series
-            Predicted regime labels
+            Predicted regime labels (0 = calmest)
         probabilities : pd.DataFrame
             Probability of each regime
         """
         if self.gmm is None:
             raise ValueError("Model must be fitted before prediction. Call fit() first.")
 
-        # Create features
-        features = self._create_features(returns)
+        return self._predict_features(self._create_features(returns))
+
+    def _predict_features(self, features: pd.DataFrame) -> Tuple[pd.Series, pd.DataFrame]:
+        """Predict regimes for features from _create_features()."""
+        # Position of each GMM component in the volatility ordering
+        regime_rank = np.argsort(self.regime_order)
 
         # Initialize results
-        regimes = pd.Series(index=returns.index, dtype=float)
+        regimes = pd.Series(index=features.index, dtype=float)
         probabilities = pd.DataFrame(
-            index=returns.index,
+            index=features.index,
             columns=[f'regime_{i}' for i in range(self.n_regimes)],
             dtype=float
         )
@@ -361,8 +373,8 @@ class RegimeClustering:
                 features_array = features_scaled.values.reshape(1, -1)
 
                 # Predict
-                regimes.loc[idx] = self.gmm.predict(features_array)[0]
-                probabilities.loc[idx] = self.gmm.predict_proba(features_array)[0]
+                regimes.loc[idx] = regime_rank[self.gmm.predict(features_array)[0]]
+                probabilities.loc[idx] = self.gmm.predict_proba(features_array)[0][self.regime_order]
 
         return regimes, probabilities
 
@@ -443,8 +455,8 @@ def calculate_tier3_indicators(
         Dictionary containing:
         - 'turbulence': Kritzman-Li turbulence index
         - 'absorption_ratio': Absorption ratio
-        - 'regime': Regime classifications
-        - 'regime_probs': Regime probabilities DataFrame
+        - 'regime': Regime classifications (0 = calmest, by mean volatility)
+        - 'regime_probs': Regime probabilities DataFrame (same numbering)
     """
     results = {}
 
@@ -464,6 +476,10 @@ def calculate_tier3_indicators(
         columns=[f'regime_{i}' for i in range(n_regimes)],
         dtype=float
     )
+
+    # Features are backward-looking, so each row is point-in-time and they can
+    # be computed once instead of on every expanding window
+    features = RegimeClustering(n_regimes=n_regimes)._create_features(returns)
 
     # Calculate how many models we'll fit for progress indication
     valid_range = max(0, len(returns) - clustering_train_window)
@@ -496,11 +512,11 @@ def calculate_tier3_indicators(
         if should_refit:
             # Use expanding window: train on all data UP TO AND INCLUDING current point
             # This is point-in-time correct - we use only data available at time i
-            train_data = returns.iloc[:i+1]
+            train_features = features.iloc[:i+1]
 
             try:
                 last_rc = RegimeClustering(n_regimes=n_regimes)
-                last_rc.fit(train_data)
+                last_rc._fit_features(train_features)
                 last_fit_idx = i
                 fits_completed += 1
 
@@ -518,9 +534,8 @@ def calculate_tier3_indicators(
         # Predict using current model (newly fitted or previous)
         if last_rc is not None:
             try:
-                # Predict on data up to current point
-                predict_data = returns.iloc[:i+1]
-                regime, probs = last_rc.predict(predict_data)
+                # Predict the current point only
+                regime, probs = last_rc._predict_features(features.iloc[[i]])
                 regimes.iloc[i] = regime.iloc[-1]
                 regime_probs.iloc[i] = probs.iloc[-1]
             except Exception as e:

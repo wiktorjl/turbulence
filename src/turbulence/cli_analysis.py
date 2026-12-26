@@ -11,6 +11,10 @@ import click
 
 from turbulence import storage
 
+# Rows needed before the first composite score: 1 for returns, 99 more for the
+# turbulence and GARCH minimum of 100, then 252 for the percentile rank window.
+MIN_BACKTEST_WINDOW = 352
+
 
 def _format_component_value(value, fmt=".3f"):
     """Format a numeric value for display, returning '--' if NaN/None."""
@@ -40,12 +44,11 @@ def _format_status_table(composite_row, regime_row, detailed):
         regime_label = composite_row.get('regime_label')
         comp_date = composite_row.get('date')
         click.echo(
-            f"\nComposite Turbulence Score: {comp_score:.3f}"
-            if comp_score else "\nComposite Turbulence Score: --"
+            f"\nComposite Turbulence Score: {_format_component_value(comp_score)}"
         )
         click.echo(
             f"Current Regime: {regime_label.upper()}"
-            if regime_label else "Current Regime: --"
+            if pd.notna(regime_label) else "Current Regime: --"
         )
         click.echo(f"As of: {comp_date}")
     else:
@@ -99,9 +102,11 @@ def _format_status_json(composite_row):
             return float(row[key])
         return None
 
+    regime_label = composite_row.get('regime_label') if composite_row is not None else None
+
     result = {
         "composite_score": _safe_float(composite_row, 'composite_score'),
-        "regime": composite_row['regime_label'] if composite_row is not None else None,
+        "regime": regime_label if pd.notna(regime_label) else None,
         "date": str(composite_row['date']) if composite_row is not None else None,
         "components": {
             "vix": _safe_float(composite_row, 'vix_component'),
@@ -159,8 +164,9 @@ def status(date, format, detailed):
         else:
             date_str = date.date()
 
-        click.echo(f"Market Regime Status as of {date_str}")
-        click.echo("=" * 60)
+        if format == 'table':
+            click.echo(f"Market Regime Status as of {date_str}")
+            click.echo("=" * 60)
 
         # Load stored results
         composite_df = storage.load_composite_scores()
@@ -275,15 +281,12 @@ def backtest(start_date, end_date, train_window, test_window, step_size, output)
         click.echo(f"Step size: {step_size} days")
         click.echo()
 
-        total_days = (end_date - start_date).days
-        available_days = total_days - train_window
-        num_iterations = max(0, (available_days - test_window) // step_size + 1)
-
-        click.echo(f"Estimated iterations: {num_iterations}")
-
-        if num_iterations < 1:
-            click.echo("Error: Insufficient data for walk-forward validation.", err=True)
-            click.echo(f"Need at least {train_window + test_window} days of data.", err=True)
+        if train_window + test_window < MIN_BACKTEST_WINDOW:
+            click.echo(
+                f"Error: Training window plus test window is {train_window + test_window} days, "
+                f"need at least {MIN_BACKTEST_WINDOW} to produce any scores.",
+                err=True
+            )
             sys.exit(1)
 
         import pandas as pd
@@ -325,7 +328,11 @@ def backtest(start_date, end_date, train_window, test_window, step_size, output)
             )
             sys.exit(1)
 
-        click.echo(f"\nLoaded {len(price_data)} days of price data.")
+        # Same formula as run_walk_forward
+        num_iterations = (len(price_data) - train_window - test_window) // step_size + 1
+
+        click.echo(f"Loaded {len(price_data)} days of price data.")
+        click.echo(f"Estimated iterations: {num_iterations}")
         click.echo("Running walk-forward validation...")
 
         from turbulence.backtest import run_walk_forward, summarize_backtest

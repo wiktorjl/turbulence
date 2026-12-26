@@ -1,8 +1,18 @@
 """Shared test fixtures for turbulence tests."""
 
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
+
+from turbulence import config
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(monkeypatch):
+    """Keep a developer's real .env out of the tests."""
+    monkeypatch.setattr(config, '_config_instance', config.Config(env_file=os.devnull))
 
 
 @pytest.fixture

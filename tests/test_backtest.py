@@ -4,7 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from turbulence import backtest
 from turbulence.backtest import run_walk_forward, summarize_backtest
+from turbulence.tier3 import RegimeClustering
 
 
 @pytest.fixture
@@ -63,16 +65,46 @@ class TestRunWalkForward:
             price_data,
             returns_data,
             start_date=pd.Timestamp('2018-01-01'),
-            end_date=pd.Timestamp('2022-12-31'),
+            end_date=price_data.index[499 + 2 * 63],  # two iterations, GARCH fits are slow
             train_window=500,
             test_window=63,
             step_size=63,
         )
-        assert isinstance(results, pd.DataFrame)
-        if not results.empty:
-            assert 'iteration' in results.columns
-            assert 'mean_composite_score' in results.columns
-            assert 'num_regime_transitions' in results.columns
+        assert list(results['iteration']) == [1, 2]
+        assert results['mean_composite_score'].notna().all()
+        assert 'num_regime_transitions' in results.columns
+
+    def test_returns_window_matches_price_dates(self, backtest_data, monkeypatch):
+        """Prices and returns must cover the same dates when returns has fewer rows."""
+        price_data, returns_data = backtest_data
+        returns_data = returns_data.drop(returns_data.index[50:90])
+        windows = []
+        monkeypatch.setattr(
+            backtest, '_run_pipeline_on_window',
+            lambda prices, returns: windows.append((prices, returns)),
+        )
+        run_walk_forward(
+            price_data, returns_data,
+            start_date=price_data.index[0], end_date=price_data.index[-1],
+            train_window=500, test_window=63, step_size=63,
+        )
+        assert len(windows) > 1
+        for prices, returns in windows:
+            expected = returns_data.index.intersection(prices.index)
+            assert returns.index.equals(expected)
+
+    def test_pipeline_skips_unused_clustering(self, backtest_data, monkeypatch):
+        price_data, returns_data = backtest_data
+        fits = []
+        monkeypatch.setattr(RegimeClustering, 'fit', lambda self, r: fits.append(1))
+        monkeypatch.setattr(RegimeClustering, '_create_features', lambda self, r: fits.append(1))
+        monkeypatch.setattr(
+            backtest, 'rolling_garch_volatility',
+            lambda returns, window, min_periods: returns.rolling(window, min_periods=min_periods).std(),
+        )
+        result = backtest._run_pipeline_on_window(price_data.iloc[:450], returns_data.iloc[:449])
+        assert result['composite_score'].notna().any()
+        assert fits == []
 
 
 class TestSummarizeBacktest:

@@ -10,7 +10,6 @@ __version__ = "0.1.0"
 from turbulence.config import get_config, setup_logging, get_logger
 from turbulence import storage
 from turbulence.utils import (
-    DatabaseConnectionError,
     APIRateLimitError,
     MissingDataError,
     NumericalInstabilityError,

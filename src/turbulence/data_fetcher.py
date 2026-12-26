@@ -8,8 +8,29 @@ import pandas as pd
 import yfinance as yf
 
 from turbulence import storage
+from turbulence.utils import MissingDataError, rate_limit, retry_on_failure
 
 logger = logging.getLogger(__name__)
+
+
+# Relative close difference above which two downloads are on different price scales
+SCALE_TOLERANCE = 1e-4
+
+
+@retry_on_failure()
+@rate_limit()
+def _download(ticker: str, start: str, end: str) -> pd.DataFrame:
+    """Download from yfinance, treating an empty result as a failure to retry."""
+    df = yf.download(
+        ticker,
+        start=start,
+        end=end,
+        progress=False,
+        auto_adjust=True
+    )
+    if df is None or df.empty:
+        raise MissingDataError(f"yfinance returned no data for {ticker}")
+    return df
 
 
 class DataFetcher:
@@ -44,16 +65,7 @@ class DataFetcher:
             end_date_dt = datetime.strptime(end_date, '%Y-%m-%d')
             end_date_exclusive = (end_date_dt + timedelta(days=1)).strftime('%Y-%m-%d')
 
-            df = yf.download(
-                ticker,
-                start=start_date,
-                end=end_date_exclusive,
-                progress=False,
-                auto_adjust=True
-            )
-
-            if df.empty:
-                return None
+            df = _download(ticker, start_date, end_date_exclusive)
 
             # Reset index to get date as column
             df = df.reset_index()
@@ -108,6 +120,32 @@ class DataFetcher:
         logger.warning(f"Failed to fetch {ticker}")
         return None
 
+    @staticmethod
+    def _needs_full_refetch(stored: pd.DataFrame, fetched: pd.DataFrame) -> bool:
+        """
+        Check whether merging fetched rows into stored ones would mix price scales.
+
+        Prices are dividend/split adjusted, so each new dividend or split
+        rescales the whole past and rows from older downloads no longer match.
+        """
+        if stored.empty:
+            return False
+
+        old = stored.set_index('date')['close']
+        new = fetched.set_index(pd.to_datetime(fetched['date']))['close']
+        if old.index.isin(new.index).all():
+            return False  # every stored row gets replaced
+
+        overlap = pd.concat({'old': old, 'new': new}, axis=1, join='inner').dropna()
+        if len(overlap) > 1:
+            # The latest stored close may be an intraday snapshot
+            overlap = overlap[overlap.index != old.index.max()]
+        if overlap.empty:
+            return True
+
+        diff = (overlap['new'] - overlap['old']).abs()
+        return bool((diff > SCALE_TOLERANCE * overlap['old'].abs()).any())
+
     def fetch_and_store(
         self,
         ticker: str,
@@ -117,6 +155,9 @@ class DataFetcher:
         """
         Fetch data for a single ticker and store to parquet.
 
+        If stored rows outside the fetched dates are on a different adjusted
+        price scale, the full stored range is refetched and replaced instead.
+
         Args:
             ticker: Stock ticker symbol
             start_date: Start date in YYYY-MM-DD format
@@ -125,9 +166,28 @@ class DataFetcher:
         Returns:
             Number of rows stored.
         """
+        if end_date is None:
+            end_date = datetime.now().strftime('%Y-%m-%d')
+
         df = self.fetch_ticker_data(ticker, start_date, end_date)
         if df is None or df.empty:
             return 0
+
+        stored = storage.load_prices(ticker)
+        if self._needs_full_refetch(stored, df):
+            first, last = stored['date'].min().date(), stored['date'].max().date()
+            logger.info(f"Stored {ticker} prices may be on another scale, refetching all")
+            df = self.fetch_ticker_data(
+                ticker, min(start_date, str(first)), max(end_date, str(last))
+            )
+            if df is None or df['date'].min() > first or df['date'].max() < last:
+                logger.warning(
+                    f"Full refetch of {ticker} failed or was incomplete; nothing "
+                    "saved, to avoid mixing adjusted price scales"
+                )
+                return 0
+            storage.save_prices(ticker, df, replace=True)
+            return len(df)
 
         storage.save_prices(ticker, df)
         return len(df)

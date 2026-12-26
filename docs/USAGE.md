@@ -25,7 +25,7 @@ turbulence init
 
 This creates the directory structure under `~/.turbulence/data/` for:
 - Price data (OHLCV per ticker as parquet files)
-- Regime classifications (VIX regimes, HMM states)
+- Regime classifications (VIX regimes)
 - Composite turbulence scores (final 0-1 scale scores)
 
 ### 2. Fetch Historical Data
@@ -50,13 +50,13 @@ Data is fetched from Yahoo Finance via `yfinance` and stored as parquet files in
 Calculate all indicators and regime classifications:
 
 ```bash
-# Compute all tiers (Tier 1: VIX, Tier 2: GARCH/HMM, Tier 3: Turbulence Index)
+# Compute all tiers (Tier 1: VIX, Tier 2: GARCH, Tier 3: Turbulence Index)
 python -m turbulence.cli compute
 
 # Compute only specific tier
 python -m turbulence.cli compute --indicators tier1
 
-# Compute for specific date range
+# Store results from a date on (earlier prices still warm up the windows)
 python -m turbulence.cli compute --start-date 2024-01-01
 
 # Retrain statistical models first (monthly recommended)
@@ -259,7 +259,8 @@ python -m turbulence.cli compute
 #   ✓ Tier 3 complete
 # Computing composite turbulence scores...
 #   ✓ Composite scoring complete
-#   ✓ Stored 1 regime records
+#   ✓ Stored 1256 VIX regime records
+#   ✓ Stored 905 composite score records
 ```
 
 **Why compute all tiers daily?**

@@ -65,7 +65,9 @@ def calculate_percentile_rank(
     Calculate rolling percentile rank (0-1) for a time series.
 
     Percentile rank at time t is calculated as the fraction of values
-    in the rolling window that are less than the current value.
+    in the rolling window that are less than the current value. The window
+    covers the last `window` available observations: missing days are skipped,
+    and only they are NaN in the result.
 
     Parameters
     ----------
@@ -95,9 +97,10 @@ def calculate_percentile_rank(
         percentile = rank / len(window_data)
         return percentile
 
-    return series.rolling(window=window, min_periods=min_periods).apply(
+    ranks = series.dropna().rolling(window=window, min_periods=min_periods).apply(
         _percentile_rank, raw=False
     )
+    return ranks.reindex(series.index)
 
 
 def normalize_vix_term_structure(vix_term_ratio: pd.Series) -> pd.Series:
@@ -190,7 +193,9 @@ def apply_persistence_filter(
     """
     Apply persistence filter: require N consecutive days before regime change.
 
-    This prevents rapid regime switching due to noise.
+    This prevents rapid regime switching due to noise. The new regime applies
+    from the day that confirms it. Missing days hold the current regime and
+    restart the count. Days before the first available regime stay null.
 
     Parameters
     ----------
@@ -198,6 +203,7 @@ def apply_persistence_filter(
         Raw regime classifications
     min_consecutive_days : int, default 3
         Minimum consecutive days required to confirm regime change
+        (1 = no filtering)
 
     Returns
     -------
@@ -208,31 +214,37 @@ def apply_persistence_filter(
         return regime_series
 
     filtered = regime_series.copy()
-    current_regime = regime_series.iloc[0]
-    consecutive_count = 1
+    current_regime = None
+    candidate_regime = None
+    consecutive_count = 0
 
-    for i in range(1, len(regime_series)):
+    for i in range(len(regime_series)):
         proposed_regime = regime_series.iloc[i]
 
-        if pd.isna(proposed_regime):
-            filtered.iloc[i] = current_regime
-            consecutive_count = 0
+        if current_regime is None:
+            # Warm-up: the first available regime becomes the current one
+            if not pd.isna(proposed_regime):
+                current_regime = proposed_regime
             continue
 
-        if proposed_regime == current_regime:
-            # Same regime, reset counter
-            consecutive_count = 1
-        else:
-            # Different regime proposed
+        if pd.isna(proposed_regime) or proposed_regime == current_regime:
+            # No change proposed, drop any candidate
+            candidate_regime = None
+            consecutive_count = 0
+        elif proposed_regime == candidate_regime:
             consecutive_count += 1
+        else:
+            # New candidate regime, start its own count
+            candidate_regime = proposed_regime
+            consecutive_count = 1
 
-            if consecutive_count >= min_consecutive_days:
-                # Confirm regime change
-                current_regime = proposed_regime
-                consecutive_count = 1
-            else:
-                # Not enough consecutive days, maintain current regime
-                filtered.iloc[i] = current_regime
+        if candidate_regime is not None and consecutive_count >= min_consecutive_days:
+            # Confirm regime change
+            current_regime = candidate_regime
+            candidate_regime = None
+            consecutive_count = 0
+
+        filtered.iloc[i] = current_regime
 
     return filtered
 

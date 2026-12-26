@@ -86,6 +86,15 @@ class TestClassifyByPercentile:
         assert len(valid) > 0
         assert set(valid.unique()).issubset({'very_low', 'low', 'normal', 'high', 'very_high'})
 
+    def test_missing_day_only_affects_itself(self):
+        np.random.seed(42)
+        series = pd.Series(np.random.randn(120))
+        series.iloc[60] = np.nan
+        result = classify_by_percentile(series, window=50)
+        assert result.iloc[:49].isna().all()
+        assert pd.isna(result.iloc[60])
+        assert result.iloc[49:].drop(60).notna().all()
+
 
 class TestCalculateTier1Indicators:
     def test_adds_columns(self, sample_ohlcv, sample_vix, sample_vix3m):

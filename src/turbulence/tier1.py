@@ -169,6 +169,9 @@ def classify_by_percentile(
     - 75-90th percentile: high
     - >90th percentile: very_high
 
+    The window covers the last `window` available observations: missing days
+    are skipped, and only they are NaN in the result.
+
     Parameters
     ----------
     series : pd.Series
@@ -202,7 +205,9 @@ def classify_by_percentile(
         return percentile
 
     # Calculate rolling percentile ranks
-    percentile_ranks = series.rolling(window=window).apply(_percentile_rank, raw=False)
+    percentile_ranks = series.dropna().rolling(window=window).apply(
+        _percentile_rank, raw=False
+    ).reindex(series.index)
 
     # Classify based on thresholds
     def _classify_percentile(pct: float) -> str:

@@ -49,7 +49,7 @@ python -m turbulence.cli compute --retrain
 All data stored as **parquet files** in `~/.turbulence/data/` (configurable via `TURBULENCE_DATA_DIR` env var):
 - `prices/` — OHLCV price data per ticker
 - `composite_scores.parquet` — Final turbulence score (0-1)
-- `regime_classifications.parquet` — VIX regimes, HMM states
+- `regime_classifications.parquet` — VIX regimes
 
 ## Key Files
 

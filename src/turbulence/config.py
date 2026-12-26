@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
 
 class ConfigurationError(Exception):
@@ -21,14 +21,18 @@ class Config:
         Initialize configuration by loading from environment.
 
         Args:
-            env_file: Path to .env file. If None, searches for .env in project root.
+            env_file: Path to .env file. If None, uses .env in the project root,
+                falling back to one found from the current working directory up.
         """
         if env_file:
             load_dotenv(env_file)
         else:
             project_root = Path(__file__).parent.parent.parent
             env_path = project_root / '.env'
-            if env_path.exists():
+            if not env_path.exists():
+                # Non-editable installs have no project root next to the package
+                env_path = find_dotenv(usecwd=True)
+            if env_path:
                 load_dotenv(env_path)
 
     @property
@@ -36,7 +40,7 @@ class Config:
         """Data directory for parquet storage."""
         d = os.getenv('TURBULENCE_DATA_DIR')
         if d:
-            return Path(d)
+            return Path(d).expanduser()
         return Path.home() / '.turbulence' / 'data'
 
     @property

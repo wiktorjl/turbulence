@@ -15,6 +15,7 @@ import click
 
 from turbulence import __version__
 from turbulence import storage
+from turbulence.config import setup_logging
 
 
 @click.group()
@@ -30,6 +31,7 @@ def main(ctx):
 
     Use --help with any command for detailed usage information.
     """
+    setup_logging()
     ctx.ensure_object(dict)
 
 
@@ -90,7 +92,7 @@ def fetch_data(start_date, end_date, tickers):
         turbulence fetch-data
 
         # Fetch specific tickers for custom date range
-        turbulence fetch-data --start-date 2020-01-01 --end-date 2023-12-31 --tickers SPY,VIX
+        turbulence fetch-data --start-date 2020-01-01 --end-date 2023-12-31 --tickers 'SPY,^VIX'
 
         # Initialize data dir and fetch data
         turbulence init && turbulence fetch-data
@@ -115,19 +117,28 @@ def fetch_data(start_date, end_date, tickers):
         fetcher = get_data_fetcher()
 
         total_rows = 0
+        failed = []
         for ticker in ticker_list:
-            rows = fetcher.fetch_and_store(
-                ticker,
-                start_date.strftime('%Y-%m-%d'),
-                end_date.strftime('%Y-%m-%d'),
-            )
+            try:
+                rows = fetcher.fetch_and_store(
+                    ticker,
+                    start_date.strftime('%Y-%m-%d'),
+                    end_date.strftime('%Y-%m-%d'),
+                )
+            except Exception as e:
+                click.echo(f"  {ticker}: {str(e)}", err=True)
+                rows = 0
             if rows > 0:
                 click.echo(f"  {ticker}: {rows} rows")
                 total_rows += rows
             else:
-                click.echo(f"  {ticker}: no data fetched", err=True)
+                click.echo(f"  {ticker}: no data stored", err=True)
+                failed.append(ticker)
 
         click.echo(f"\nTotal rows stored: {total_rows}")
+        if failed:
+            click.echo(f"Failed tickers: {', '.join(failed)}", err=True)
+            sys.exit(1)
 
     except Exception as e:
         click.echo(f"Error: {str(e)}", err=True)
@@ -221,74 +232,6 @@ def chart(start_date, end_date, ytd, last_3m, last_6m, output):
         click.echo(f"Found {len(df)} data points")
 
         plot_turbulence_chart(df, output)
-
-    except Exception as e:
-        click.echo(f"Error: {str(e)}", err=True)
-        sys.exit(1)
-
-
-@main.command('upload-db')
-@click.option(
-    '--start-date',
-    type=click.DateTime(formats=['%Y-%m-%d']),
-    default=None,
-    help='Only upload data from this date forward (YYYY-MM-DD).'
-)
-@click.option(
-    '--end-date',
-    type=click.DateTime(formats=['%Y-%m-%d']),
-    default=None,
-    help='Only upload data up to this date (YYYY-MM-DD).'
-)
-@click.option(
-    '--existing',
-    is_flag=True,
-    help='Upload existing parquet data without running compute first.'
-)
-def upload_db(start_date, end_date, existing):
-    """
-    Upload computed results from parquet files to PostgreSQL.
-
-    By default, runs compute first and then uploads the results. Use --existing
-    to skip compute and upload whatever is already in the parquet files.
-
-    Requires DATABASE_URL in .env file.
-
-    Examples:
-
-        # Run compute then upload results
-        turbulence upload-db
-
-        # Upload existing parquet data only
-        turbulence upload-db --existing
-
-        # Upload only recent data
-        turbulence upload-db --existing --start-date 2025-01-01
-    """
-    try:
-        from turbulence.db_upload import upload_all
-
-        if not existing:
-            click.echo("Running compute before upload...")
-            ctx = click.get_current_context()
-            ctx.invoke(compute)
-            click.echo()
-
-        click.echo("Uploading results to PostgreSQL...")
-
-        start = start_date.strftime('%Y-%m-%d') if start_date else None
-        end = end_date.strftime('%Y-%m-%d') if end_date else None
-
-        counts = upload_all(start_date=start, end_date=end)
-
-        for table, count in counts.items():
-            click.echo(f"  {table}: {count} rows")
-
-        total = sum(counts.values())
-        if total == 0:
-            click.echo("\nNo data to upload. Run 'compute' first.", err=True)
-        else:
-            click.echo(f"\nUpload complete: {total} total rows")
 
     except Exception as e:
         click.echo(f"Error: {str(e)}", err=True)

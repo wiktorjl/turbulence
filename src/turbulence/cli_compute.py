@@ -11,6 +11,16 @@ import click
 
 from turbulence import storage
 
+# Inputs of the composite score: column in spy_data -> what it needs
+COMPOSITE_INPUTS = {
+    'vix': '^VIX prices',
+    'vix_term_structure_ratio': 'VIX/VIX3M ratio (needs ^VIX and ^VIX3M prices)',
+    'garman_klass_vol': 'Garman-Klass volatility (needs 30 days of SPY prices)',
+    'turbulence_index': 'turbulence index (needs 100 common days of returns for at least '
+                        '3 of SPY, TLT, GLD, UUP, HYG)',
+    'garch_vol': 'GARCH volatility (needs 100 days of SPY prices)',
+}
+
 
 def _build_returns_matrix(df, asset_tickers):
     """
@@ -115,7 +125,7 @@ def _build_composite_df(spy_data):
     mask = spy_data['composite_score'].notna()
     comp_df = spy_data.loc[mask, ['date']].copy()
     comp_df['composite_score'] = spy_data.loc[mask, 'composite_score'].astype(float)
-    comp_df['regime_label'] = spy_data.loc[mask, 'regime'].astype(str)
+    comp_df['regime_label'] = spy_data.loc[mask, 'regime']
 
     # Map component columns: source name in spy_data -> output column name
     component_map = {
@@ -137,7 +147,8 @@ def _build_composite_df(spy_data):
     '--start-date',
     type=click.DateTime(formats=['%Y-%m-%d']),
     default=None,
-    help='Start date for computation (YYYY-MM-DD). If not specified, computes for all available data.'
+    help='Store results from this date on (YYYY-MM-DD). Earlier prices are still used to warm up '
+         'rolling windows. If not specified, stores results for all available data.'
 )
 @click.option(
     '--end-date',
@@ -149,7 +160,8 @@ def _build_composite_df(spy_data):
     '--indicators',
     type=click.Choice(['tier1', 'tier2', 'tier3', 'all'], case_sensitive=False),
     default='all',
-    help='Which indicator tiers to compute. Default: all'
+    help='Which indicator tiers to compute. tier1 stores VIX regimes only; tier2 and tier3 store '
+         'nothing. Default: all'
 )
 @click.option(
     '--retrain',
@@ -162,10 +174,15 @@ def compute(start_date, end_date, indicators, retrain):
 
     Computes indicators across three tiers:
     - Tier 1: VIX regime, Garman-Klass volatility, volatility percentiles
-    - Tier 2: HMM states, GARCH conditional volatility, regime probabilities
-    - Tier 3: Mahalanobis turbulence index, absorption ratio
+    - Tier 2: GARCH conditional volatility
+    - Tier 3: Mahalanobis turbulence index
 
     Also computes composite turbulence scores and regime classifications.
+    Tier 2 and Tier 3 results are stored only as components of the composite
+    score, which needs all tiers: with --indicators tier2 or tier3 nothing is
+    stored.
+
+    Exits with status 1 if the composite score cannot be computed.
 
     Examples:
 
@@ -195,12 +212,13 @@ def compute(start_date, end_date, indicators, retrain):
         import numpy as np
         from turbulence.tier1 import calculate_tier1_indicators
         from turbulence.tier2 import rolling_garch_volatility
-        from turbulence.tier3 import calculate_tier3_indicators
+        from turbulence.tier3 import KritzmanLiTurbulence
         from turbulence.composite import CompositeScorer
 
         # --- Load price data from parquet ---
+        # Load full history: rolling windows need it to warm up before start_date
         tickers = ['SPY', 'TLT', 'GLD', 'UUP', 'HYG', '^VIX', '^VIX3M']
-        df = storage.load_all_prices(tickers, start_date, end_date)
+        df = storage.load_all_prices(tickers, end_date=end_date)
 
         if df.empty:
             click.echo("No price data found. Run 'fetch-data' first.", err=True)
@@ -209,6 +227,10 @@ def compute(start_date, end_date, indicators, retrain):
         spy_data = df[df['ticker'] == 'SPY'].copy()
         if spy_data.empty:
             click.echo("No SPY data found. Cannot compute indicators.", err=True)
+            sys.exit(1)
+
+        if start_date and spy_data['date'].max() < start_date:
+            click.echo("No SPY data found in the requested date range.", err=True)
             sys.exit(1)
 
         spy_data = spy_data.sort_values('date').reset_index(drop=True)
@@ -246,30 +268,35 @@ def compute(start_date, end_date, indicators, retrain):
             spy_data['garch_vol'] = rolling_garch_volatility(returns, window=252, min_periods=100)
             click.echo("  Tier 2 complete (GARCH)")
 
-        # --- Tier 3: Mahalanobis turbulence, absorption ratio, GMM clustering ---
+        # --- Tier 3: Mahalanobis turbulence ---
         if indicators in ['tier3', 'all']:
             click.echo("Computing Tier 3 turbulence...")
             returns_df = _build_returns_matrix(df, ['SPY', 'TLT', 'GLD', 'UUP', 'HYG'])
 
             if returns_df is not None:
-                tier3_results = calculate_tier3_indicators(returns_df)
+                turbulence = KritzmanLiTurbulence(window=252).calculate(returns_df)
                 # Merge turbulence index back into spy_data by date
                 spy_data = spy_data.merge(
                     pd.DataFrame({
-                        'date': tier3_results['turbulence'].index,
-                        'turbulence_index': tier3_results['turbulence'].values
+                        'date': turbulence.index,
+                        'turbulence_index': turbulence.values
                     }),
                     on='date',
                     how='left'
                 )
                 click.echo("  Tier 3 complete")
+            else:
+                click.echo("  Tier 3 skipped: fewer than 3 assets have price data", err=True)
 
         # --- Composite scoring: combine all tiers into single regime score ---
+        missing_inputs = []
         if indicators == 'all':
             click.echo("Computing composite turbulence scores...")
-            required_cols = ['vix', 'vix_term_structure_ratio', 'garman_klass_vol',
-                             'turbulence_index', 'garch_vol']
-            if all(col in spy_data.columns for col in required_cols):
+            missing_inputs = [
+                desc for col, desc in COMPOSITE_INPUTS.items()
+                if col not in spy_data.columns or spy_data[col].isna().all()
+            ]
+            if not missing_inputs:
                 spy_data = spy_data.set_index('date')
                 scorer = CompositeScorer()
                 result = scorer.calculate(
@@ -289,18 +316,46 @@ def compute(start_date, end_date, indicators, retrain):
                 click.echo("  Composite scoring complete")
 
         # --- Persist results to parquet ---
+        if start_date:
+            spy_data = spy_data[spy_data['date'] >= start_date]
+
+        if indicators in ['tier2', 'tier3']:
+            click.echo(
+                f"\nComputation complete. Processed {len(spy_data)} days of data. "
+                f"Nothing was stored: {indicators} results are only stored as part of "
+                f"the composite score (use --indicators all)."
+            )
+            return
+
         click.echo("\nStoring results...")
 
         regime_df = _build_regime_df(spy_data)
         if regime_df is not None:
             storage.save_regime_classifications(regime_df)
+        click.echo(f"  Stored {len(regime_df) if regime_df is not None else 0} VIX regime records")
 
         composite_df = _build_composite_df(spy_data)
-        stored_count = len(composite_df) if composite_df is not None else 0
         if composite_df is not None:
             storage.save_composite_scores(composite_df)
+        if indicators == 'all':
+            click.echo(
+                f"  Stored {len(composite_df) if composite_df is not None else 0} "
+                f"composite score records"
+            )
 
-        click.echo(f"  Stored {stored_count} regime records")
+            if composite_df is None:
+                click.echo("Error: no composite scores were computed.", err=True)
+                if missing_inputs:
+                    click.echo("Missing inputs:", err=True)
+                    for desc in missing_inputs:
+                        click.echo(f"  - {desc}", err=True)
+                else:
+                    click.echo(
+                        "No day in the date range has all inputs with enough history "
+                        "(about 351 trading days).", err=True
+                    )
+                sys.exit(1)
+
         click.echo(f"\nComputation complete. Processed {len(spy_data)} days of data.")
 
     except Exception as e:
@@ -334,8 +389,7 @@ def compute(start_date, end_date, indicators, retrain):
     help='Report format. Default: html'
 )
 @click.option(
-    '--include-charts',
-    is_flag=True,
+    '--include-charts/--no-include-charts',
     default=True,
     help='Include visualizations in the report.'
 )

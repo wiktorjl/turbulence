@@ -34,7 +34,7 @@ dependencies = [
     "statsmodels",
     "arch",
     "scikit-learn",
-    "fredapi",
+    "scipy>=1.10",
     "click",
     "python-dotenv",
 ]

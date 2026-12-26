@@ -6,13 +6,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from turbulence import storage
+from turbulence import config, storage
 
 
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     """Set up a temporary data directory."""
     monkeypatch.setenv('TURBULENCE_DATA_DIR', str(tmp_path))
+    # Ready-made config, so the developer's .env is never loaded
+    monkeypatch.setattr(config, '_config_instance', config.Config(env_file=os.devnull))
     storage.init_data_dir()
     return tmp_path
 
@@ -89,6 +91,11 @@ class TestPrices:
         storage.save_prices('SPY', updated)
         loaded = storage.load_prices('SPY')
         assert loaded.iloc[0]['close'] == 999.0
+
+    def test_replace_discards_existing(self, data_dir, sample_price_df):
+        storage.save_prices('SPY', sample_price_df)
+        storage.save_prices('SPY', sample_price_df.tail(3), replace=True)
+        assert len(storage.load_prices('SPY')) == 3
 
     def test_load_all_prices(self, data_dir, sample_price_df):
         storage.save_prices('SPY', sample_price_df)

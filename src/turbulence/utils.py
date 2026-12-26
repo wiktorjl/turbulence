@@ -13,11 +13,6 @@ logger = get_logger(__name__)
 T = TypeVar('T')
 
 
-class DatabaseConnectionError(Exception):
-    """Raised when database connection fails."""
-    pass
-
-
 class APIRateLimitError(Exception):
     """Raised when API rate limit is exceeded."""
     pass
@@ -100,9 +95,11 @@ def rate_limit(delay: Optional[float] = None) -> Callable:
             if elapsed < wait_time:
                 time.sleep(wait_time - elapsed)
 
-            result = func(*args, **kwargs)
-            last_called[0] = time.time()
-            return result
+            try:
+                return func(*args, **kwargs)
+            finally:
+                # Failed calls count against the limit too
+                last_called[0] = time.time()
 
         return wrapper
     return decorator

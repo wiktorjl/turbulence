@@ -155,7 +155,7 @@ Creates the `~/.turbulence/data/` directory structure for storing price data and
 turbulence fetch-data
 
 # Fetch specific date range and tickers
-turbulence fetch-data --start-date 2020-01-01 --end-date 2023-12-31 --tickers SPY,VIX
+turbulence fetch-data --start-date 2020-01-01 --end-date 2023-12-31 --tickers 'SPY,^VIX'
 ```
 
 ### Compute Indicators
@@ -167,7 +167,7 @@ turbulence compute
 # Compute specific tier
 turbulence compute --indicators tier1
 
-# Compute for specific date range
+# Store results from a date on (earlier prices still warm up the windows)
 turbulence compute --start-date 2024-01-01
 ```
 

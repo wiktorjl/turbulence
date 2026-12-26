@@ -16,7 +16,7 @@ from typing import Optional, Callable, Dict
 from turbulence.config import get_logger
 from turbulence.tier1 import calculate_tier1_indicators
 from turbulence.tier2 import rolling_garch_volatility
-from turbulence.tier3 import calculate_tier3_indicators
+from turbulence.tier3 import KritzmanLiTurbulence
 from turbulence.composite import CompositeScorer
 
 logger = get_logger(__name__)
@@ -60,15 +60,8 @@ def _run_pipeline_on_window(
         spy_returns = price_data['close'].pct_change().dropna()
         garch_vol = rolling_garch_volatility(spy_returns, window=252, min_periods=100)
 
-        # Tier 3 — multi-asset turbulence
-        tier3 = calculate_tier3_indicators(
-            returns_data,
-            turbulence_window=252,
-            absorption_window=min(500, len(returns_data) - 1),
-            n_regimes=3,
-            clustering_train_window=min(756, len(returns_data) - 50),
-            clustering_refit_days=5,
-        )
+        # Tier 3 — multi-asset turbulence (the only Tier 3 input to the composite)
+        turbulence_index = KritzmanLiTurbulence(window=252).calculate(returns_data)
 
         # Realized volatility (Garman-Klass from Tier 1)
         realized_vol = tier1.get('garman_klass_vol', spy_returns.rolling(30).std() * np.sqrt(252))
@@ -79,7 +72,7 @@ def _run_pipeline_on_window(
             vix=vix,
             vix_term_ratio=vix_term_ratio,
             realized_vol=realized_vol,
-            turbulence_index=tier3['turbulence'],
+            turbulence_index=turbulence_index,
             garch_vol=garch_vol,
         )
 
@@ -173,7 +166,12 @@ def run_walk_forward(
 
         # Slice data for this iteration (train + test combined for pipeline)
         full_window_prices = price_subset.iloc[train_start_idx:test_end_idx]
-        full_window_returns = returns_subset.iloc[train_start_idx:test_end_idx]
+        # Slice returns by date: they can have fewer rows than prices
+        window_mask = (
+            (returns_subset.index >= full_window_prices.index[0])
+            & (returns_subset.index <= full_window_prices.index[-1])
+        )
+        full_window_returns = returns_subset[window_mask]
 
         # Run pipeline on full window
         pipeline_result = _run_pipeline_on_window(full_window_prices, full_window_returns)

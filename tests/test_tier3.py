@@ -60,6 +60,24 @@ class TestRegimeClustering:
         assert len(chars) == 3
         assert 'mean_volatility' in chars.columns
 
+    def test_regimes_ordered_by_volatility(self, synthetic_returns):
+        """Regime 0 is the calmest whatever numbering the GMM picked."""
+        for seed in range(4):
+            rc = RegimeClustering(n_regimes=3, random_state=seed)
+            rc.fit(synthetic_returns)
+            regimes, probs = rc.predict(synthetic_returns)
+
+            volatility = rc._create_features(synthetic_returns)['volatility']
+            weights = probs.fillna(0)
+            mean_vol = [np.average(volatility.fillna(0), weights=weights[c]) for c in probs]
+            assert mean_vol == sorted(mean_vol)
+
+            valid = regimes.notna()
+            assert (probs[valid].values.argmax(axis=1) == regimes[valid]).all()
+
+            chars = rc.get_regime_characteristics(synthetic_returns)
+            assert chars['mean_volatility'].is_monotonic_increasing
+
 
 class TestCalculateTier3Indicators:
     def test_returns_all_keys(self, synthetic_returns):
@@ -109,3 +127,30 @@ class TestCalculateTier3Indicators:
         assert len(common_a) > 0, "No overlapping non-NaN absorption ratio values"
         diff_a = np.abs(old_a[common_a] - new_a[common_a]).max()
         assert diff_a < 1e-10, f"Absorption ratio changed by {diff_a}"
+
+    def test_features_computed_once_with_same_results(self, synthetic_returns, monkeypatch):
+        returns = synthetic_returns.iloc[:140]
+
+        # Point-in-time reference: only data up to each day, refit every 10 days
+        expected_regimes, expected_probs = [], []
+        for i in range(120, 140):
+            if i % 10 == 0:
+                rc = RegimeClustering(n_regimes=3).fit(returns.iloc[:i+1])
+            regimes, probs = rc.predict(returns.iloc[:i+1])
+            expected_regimes.append(regimes.iloc[-1])
+            expected_probs.append(probs.iloc[-1].values)
+
+        calls = []
+        create_features = RegimeClustering._create_features
+
+        def counting(self, data):
+            calls.append(len(data))
+            return create_features(self, data)
+
+        monkeypatch.setattr(RegimeClustering, '_create_features', counting)
+        results = calculate_tier3_indicators(returns, 50, 100, 3, 120, 10)
+
+        assert len(calls) == 1
+        assert results['regime'].iloc[:120].isna().all()
+        assert list(results['regime'].iloc[120:]) == expected_regimes
+        np.testing.assert_array_equal(results['regime_probs'].iloc[120:].values, expected_probs)

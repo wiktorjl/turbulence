@@ -25,6 +25,27 @@ class TestCalculatePercentileRank:
         assert (valid >= 0).all()
         assert (valid <= 1).all()
 
+    def test_missing_day_only_affects_itself(self):
+        np.random.seed(42)
+        s = pd.Series(np.random.randn(120))
+        s.iloc[60] = np.nan
+        result = calculate_percentile_rank(s, window=50)
+        assert result.iloc[:49].isna().all()
+        assert np.isnan(result.iloc[60])
+        assert result.iloc[49:].drop(60).notna().all()
+        # The window spans the last 50 available observations
+        window = s.dropna().loc[:80].tail(50)
+        assert result.iloc[80] == (window < s.iloc[80]).sum() / 50
+
+    def test_min_periods(self):
+        s = pd.Series([1.0, 2.0, np.nan, 3.0, 0.0])
+        result = calculate_percentile_rank(s, window=4, min_periods=2)
+        expected = pd.Series([np.nan, 1/2, np.nan, 2/3, 0.0])
+        pd.testing.assert_series_equal(result, expected)
+
+    def test_all_nan(self):
+        assert calculate_percentile_rank(pd.Series([np.nan] * 5), window=2).isna().all()
+
 
 class TestNormalizeVixTermStructure:
     def test_boundaries(self):
@@ -93,6 +114,31 @@ class TestApplyPersistenceFilter:
         raw_transitions = (raw != raw.shift()).sum()
         filtered_transitions = (filtered != filtered.shift()).sum()
         assert filtered_transitions <= raw_transitions
+
+    @pytest.mark.parametrize('raw, expected', [
+        # Confirmed on the third consecutive day, not the second
+        ('low normal normal normal', 'low low low normal'),
+        ('low normal normal low', 'low low low low'),
+        # Days that disagree with each other are not counted together
+        ('low low normal extreme', 'low low low low'),
+        ('low normal extreme extreme extreme', 'low low low low extreme'),
+        # The current regime returning restarts the count
+        ('low normal normal low normal normal', 'low low low low low low'),
+        # A missing day holds the current regime and restarts the count
+        ('low normal normal - normal normal normal', 'low low low low low low normal'),
+        # Warm-up stays null and the first scored day gets its own label
+        ('- - normal normal low', '- - normal normal normal'),
+        ('- -', '- -'),
+    ])
+    def test_three_consecutive_days(self, raw, expected):
+        regimes = pd.Series([None if r == '-' else r for r in raw.split()], dtype=object)
+        result = apply_persistence_filter(regimes, min_consecutive_days=3)
+        assert ['-' if pd.isna(r) else r for r in result] == expected.split()
+
+    def test_one_day_means_no_filtering(self):
+        regimes = pd.Series(['low', 'normal', 'extreme', 'low', 'low', 'elevated'])
+        result = apply_persistence_filter(regimes, min_consecutive_days=1)
+        assert list(result) == list(regimes)
 
 
 class TestCompositeScorer:

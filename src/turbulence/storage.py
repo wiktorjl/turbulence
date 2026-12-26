@@ -1,6 +1,6 @@
 """File-based storage layer using parquet files.
 
-Replaces PostgreSQL with local parquet files stored in ~/.turbulence/data/
+Stores prices and computed results as local parquet files in ~/.turbulence/data/
 (configurable via TURBULENCE_DATA_DIR env var).
 
 File layout:
@@ -14,22 +14,18 @@ File layout:
     └── volatility_metrics.parquet
 """
 
-import os
 from pathlib import Path
 
 import pandas as pd
 
-from turbulence.config import get_logger
+from turbulence.config import get_config, get_logger
 
 logger = get_logger(__name__)
 
 
 def get_data_dir() -> Path:
     """Return the data directory path, respecting TURBULENCE_DATA_DIR env var."""
-    data_dir = os.getenv('TURBULENCE_DATA_DIR')
-    if data_dir:
-        return Path(data_dir)
-    return Path.home() / '.turbulence' / 'data'
+    return get_config().data_dir
 
 
 def init_data_dir() -> None:
@@ -44,7 +40,7 @@ def _clean_ticker_filename(ticker: str) -> str:
     return ticker.replace('^', '').replace('/', '_')
 
 
-def save_prices(ticker: str, df: pd.DataFrame) -> None:
+def save_prices(ticker: str, df: pd.DataFrame, replace: bool = False) -> None:
     """Save price data for a ticker, merging with any existing data.
 
     Parameters
@@ -53,6 +49,8 @@ def save_prices(ticker: str, df: pd.DataFrame) -> None:
         Ticker symbol.
     df : pd.DataFrame
         DataFrame with columns: ticker, date, open, high, low, close, volume.
+    replace : bool
+        If True, discard existing data instead of merging with it.
     """
     if df.empty:
         return
@@ -78,7 +76,7 @@ def save_prices(ticker: str, df: pd.DataFrame) -> None:
     save_df = save_df[cols]
 
     # Merge with existing data (upsert by date)
-    if path.exists():
+    if path.exists() and not replace:
         existing = pd.read_parquet(path)
         existing['date'] = pd.to_datetime(existing['date'])
         combined = pd.concat([existing, save_df], ignore_index=True)

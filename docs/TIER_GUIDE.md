@@ -25,7 +25,7 @@ The turbulence system computes indicators in three tiers of increasing sophistic
 
 **Speed:** Moderate (10-20 seconds without retraining)
 **Data required:** SPY returns (252+ days)
-**Output:** GARCH volatility forecasts, HMM state probabilities
+**Output:** GARCH conditional volatility (the HMM and Hamilton models are library functions; `compute` does not run them)
 
 ### Tier 3: Multi-Asset Turbulence (~10-15 seconds)
 
@@ -36,7 +36,7 @@ The turbulence system computes indicators in three tiers of increasing sophistic
 
 **Speed:** Moderate (10-15 seconds)
 **Data required:** SPY, TLT, GLD, UUP, HYG returns (252+ days)
-**Output:** Cross-asset turbulence index, absorption ratio
+**Output:** Cross-asset turbulence index (absorption ratio and GMM are library functions; `compute` does not run them)
 
 ### Composite Scoring (~1 second)
 
@@ -101,7 +101,7 @@ turbulence compute --indicators tier2
 **Computes:** Only GARCH models
 **Time:** ~10-20 seconds
 **Use case:** Testing GARCH only
-**⚠️ WARNING:** Does NOT update composite score!
+**⚠️ WARNING:** Stores nothing and does NOT update composite score!
 
 ### `turbulence compute --indicators tier3`
 
@@ -112,7 +112,7 @@ turbulence compute --indicators tier3
 **Computes:** Only turbulence index
 **Time:** ~10-15 seconds
 **Use case:** Testing turbulence only
-**⚠️ WARNING:** Does NOT update composite score!
+**⚠️ WARNING:** Stores nothing and does NOT update composite score!
 
 ### `turbulence compute --retrain`
 
