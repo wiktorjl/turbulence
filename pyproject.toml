@@ -50,6 +50,10 @@ dev = [
 plot = [
     "matplotlib",
 ]
+web = [
+    "flask",
+    "waitress",
+]
 
 [project.urls]
 Homepage = "https://github.com/wiktorjl/turbulence"
@@ -64,6 +68,9 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+turbulence = ["templates/*.html"]
 
 [tool.black]
 line-length = 88

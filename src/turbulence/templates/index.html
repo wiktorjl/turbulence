@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{% if reading %}{{ reading.points }} · {{ reading.level.name }} – {% endif %}Market turbulence</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 17c3.500-7 7-7 11 0s7.500 7 11 0' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --border: rgba(11,11,11,.10);
+    --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+    --low: #008a17; --normal: #257de0; --elevated: #f2a600; --extreme: #dc3c3d;
+    --wash: .08;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --border: rgba(255,255,255,.10);
+      --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+      --low: #0aac23; --normal: #338ced; --elevated: #d28e05; --extreme: #dc3c3d;
+      --wash: .13;
+    }
+  }
+  .low { --level: var(--low); } .normal { --level: var(--normal); }
+  .elevated { --level: var(--elevated); } .extreme { --level: var(--extreme); }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 40px 20px 56px; }
+  h1, h2, p, dl, dd { margin: 0; }
+  .site { font-size: 15px; font-weight: 600; margin-bottom: 20px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 32px; margin-bottom: 16px;
+  }
+  .muted { color: var(--ink-2); }
+  .notice {
+    border-left: 3px solid var(--elevated); padding: 2px 0 2px 12px;
+    margin-bottom: 20px; font-size: 15px;
+  }
+
+  /* Reading */
+  .reading { display: flex; justify-content: space-between; align-items: center; gap: 32px; }
+  .reading h1 { font-size: 34px; line-height: 1.15; letter-spacing: -.02em; margin: 6px 0 10px; text-wrap: balance; }
+  .reading p { text-wrap: balance; }
+  .reading .summary { font-size: 18px; max-width: 32em; }
+  .score { flex: none; text-align: right; }
+  .score strong { display: block; font-size: 88px; line-height: .95; font-weight: 600; letter-spacing: -.04em; }
+
+  .scale { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 2px; margin-top: 40px; }
+  .scale .bar { height: 10px; background: var(--level); }
+  .scale > div:first-child .bar { border-radius: 5px 0 0 5px; }
+  .scale > div:nth-child(4) .bar { border-radius: 0 5px 5px 0; }
+  .scale .name { font-size: 14px; margin-top: 10px; color: var(--ink-2); }
+  .scale .current .name { color: var(--ink); font-weight: 600; }
+  .scale .range { font-size: 13px; color: var(--ink-2); }
+  .marker {
+    position: absolute; top: 5px; width: 24px; height: 24px; border-radius: 50%;
+    transform: translate(-50%, -50%); background: var(--level);
+    border: 4px solid var(--surface); box-shadow: 0 0 0 2px var(--ink);
+  }
+  .confirmed { margin-top: 20px; font-size: 14px; }
+
+  .compare { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--grid); }
+  .compare dt { font-size: 14px; color: var(--ink-2); }
+  .compare dd { font-size: 26px; font-weight: 600; line-height: 1.3; }
+
+  /* History */
+  .head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 20px; }
+  h2 { font-size: 20px; line-height: 1.3; letter-spacing: -.01em; }
+  .ranges { display: flex; border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+  .ranges button {
+    font: inherit; font-size: 14px; color: var(--ink-2); background: none; border: 0;
+    border-radius: 7px; padding: 6px 14px; cursor: pointer;
+  }
+  .ranges button:hover { color: var(--ink); }
+  .ranges button[aria-pressed="true"] { background: var(--grid); color: var(--ink); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--normal); outline-offset: 2px; }
+
+  #chart { position: relative; height: 320px; border-radius: 6px; touch-action: pan-y; }
+  #chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  #chart text { font-size: 13px; fill: var(--ink-2); }
+  #chart .tick { font-variant-numeric: tabular-nums; }
+  #chart .zone { fill: var(--level); opacity: var(--wash); }
+  #chart .edge { fill: var(--level); }
+  #chart .grid { stroke: var(--grid); }
+  #chart .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  #chart .dot { fill: var(--level); stroke: var(--surface); stroke-width: 2; }
+  #chart .last { font-size: 15px; font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4; stroke-linejoin: round; }
+  #chart .cross { stroke: var(--axis); }
+  .tip {
+    position: absolute; top: 8px; pointer-events: none; white-space: nowrap;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.12); padding: 8px 12px; font-size: 13px; color: var(--ink-2);
+  }
+  .tip strong { display: block; font-size: 16px; color: var(--ink); }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--level); margin-right: 6px; }
+
+  details { margin-top: 16px; font-size: 14px; }
+  summary { cursor: pointer; color: var(--ink-2); }
+  .table { max-height: 320px; overflow: auto; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--grid); }
+  th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
+
+  .about p { margin-top: 10px; max-width: 42em; }
+  footer { font-size: 13px; color: var(--ink-2); padding: 8px 4px; }
+
+  @media (max-width: 600px) {
+    main { padding: 24px 12px 40px; }
+    .site { margin-left: 4px; }
+    .card { padding: 22px 18px; }
+    .reading { flex-direction: column-reverse; align-items: flex-start; gap: 18px; }
+    .reading h1 { font-size: 27px; }
+    .reading .summary { font-size: 17px; }
+    .score { text-align: left; }
+    .score strong { font-size: 76px; }
+    .scale { margin-top: 28px; }
+    .compare { column-gap: 12px; }
+    .compare dt { font-size: 13px; }
+    #chart { height: 280px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="site">Market turbulence</p>
+
+{% if not reading %}
+  <section class="card">
+    <h1>No reading yet</h1>
+    <p class="muted">The first market data is still being collected. Check back in a few minutes.</p>
+  </section>
+{% else %}
+  {% if reading.is_stale %}
+  <p class="notice" role="status">This reading is out of date. The latest one available is from {{ reading.date }}.</p>
+  {% endif %}
+
+  <section class="card {{ reading.level.regime }}">
+    <div class="reading">
+      <div>
+        <p class="muted">{{ 'Today' if reading.is_today else 'Latest market close' }}, {{ reading.date }}</p>
+        <h1>{{ reading.level.headline }}</h1>
+        <p class="summary muted">{{ reading.level.summary }}</p>
+      </div>
+      <p class="score"><strong>{{ reading.points }}</strong><span class="muted">out of 100</span></p>
+    </div>
+
+    <div class="scale" role="img" aria-label="Turbulence is {{ reading.points }} out of 100, in the {{ reading.level.name }} range">
+      {% for level in levels %}
+      <div class="{{ level.regime }}{{ ' current' if level.regime == reading.level.regime }}">
+        <div class="bar"></div>
+        <div class="name">{{ level.name }}</div>
+        <div class="range">{{ level.start }}–{{ level.end if loop.last else level.end - 1 }}</div>
+      </div>
+      {% endfor %}
+      <div class="marker" style="left: {{ reading.points }}%"></div>
+    </div>
+
+    {% if reading.confirmed_level.regime != reading.level.regime %}
+    <p class="confirmed muted">The confirmed level is still <strong>{{ reading.confirmed_level.name }}</strong>. It changes only when a new level lasts three trading days in a row, so one unusual day doesn’t flip it.</p>
+    {% endif %}
+
+    {% if reading.comparisons %}
+    <dl class="compare">
+      {% for item in reading.comparisons %}
+      <div><dt>{{ item.label }}</dt><dd>{{ item.points }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <div>
+        <h2>How it has changed</h2>
+        <p class="muted">The higher the line, the more turbulent the markets.</p>
+      </div>
+      <div class="ranges" role="group" aria-label="Time range">
+        <button type="button" data-months="1" aria-pressed="false">1 month</button>
+        <button type="button" data-months="3" aria-pressed="true">3 months</button>
+        <button type="button" data-months="12" aria-pressed="false">1 year</button>
+      </div>
+    </div>
+    <div id="chart" tabindex="0" role="group" aria-label="Line chart of daily turbulence scores. Use the left and right arrow keys to read each day."></div>
+    <details>
+      <summary>Show these numbers as a table</summary>
+      <div class="table"><table>
+        <thead><tr><th scope="col">Date</th><th scope="col">Score</th><th scope="col">Level</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <section class="card about">
+    <h2>What this measures</h2>
+    <p>Turbulence is how unsettled financial markets are, on a scale from 0 to 100. It does not say whether prices are going up or down, and it does not predict what happens next.</p>
+    <p>The score blends five signs of stress. They include the VIX, often called Wall Street’s “fear gauge”, how much US stocks are actually swinging, and whether stocks, bonds, gold and the dollar are moving in unusual ways compared with each other. Most are judged against the past year.</p>
+  </section>
+{% endif %}
+
+  <footer>Updated after US markets close on trading days. Price data from Yahoo Finance. For information only, not investment advice.</footer>
+</main>
+
+{% if reading %}
+<script nonce="{{ nonce }}">
+(() => {
+  const LEVELS = {{ levels | tojson }};
+  const HISTORY = {{ reading.history | tojson }}.map(d => ({ ...d, time: Date.parse(d.date) }));
+
+  const box = document.getElementById('chart');
+  const rows = document.getElementById('rows');
+  const buttons = [...document.querySelectorAll('.ranges button')];
+  const format = options => {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options });
+    return d => f.format(d.time);
+  };
+  const longDate = format({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const dayLabel = format({ month: 'short', day: 'numeric' });
+  const monthLabel = format({ month: 'short' });
+  const levelFor = points => LEVELS.findLast(l => points >= l.start);
+
+  let months = 3, data = [], hover = null, moveTo = () => {};
+
+  const svgEl = (parent, name, attrs, text) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+    if (text !== undefined) el.textContent = text;
+    return parent.appendChild(el);
+  };
+
+  // Evenly spaced dates for short ranges, first trading day of the month for a year.
+  function ticks(plotWidth) {
+    if (months < 12) {
+      const DAY = 24 * 60 * 60 * 1000;
+      const days = (data.at(-1).time - data[0].time) / DAY;
+      const step = Math.max(1, Math.ceil(days / Math.min(7, Math.floor(plotWidth / 64))));
+      const first = Math.floor(days % step / 2);
+      return Array.from({ length: Math.floor((days - first) / step) + 1 },
+        (_, i) => ({ time: data[0].time + (first + i * step) * DAY })).map(d => [d, dayLabel(d)]);
+    }
+    const firsts = data.filter((d, i) => i && d.date.slice(0, 7) !== data[i - 1].date.slice(0, 7));
+    const step = Math.ceil(firsts.length / Math.floor(plotWidth / 44));
+    return firsts.filter((_, i) => i % step === 0).map(d => [d, monthLabel(d)]);
+  }
+
+  function draw() {
+    const width = box.clientWidth, height = box.clientHeight;
+    const m = { top: 24, right: 76, bottom: 28, left: 32 };
+    if (width <= m.left + m.right) return;
+    const right = width - m.right, bottom = height - m.bottom;
+    const t0 = data[0].time, t1 = data.at(-1).time;
+    const x = d => t1 === t0 ? right - 8 : m.left + 8 + (d.time - t0) / (t1 - t0) * (right - m.left - 16);
+    const y = points => bottom - points / 100 * (bottom - m.top);
+
+    box.replaceChildren();
+    const svg = svgEl(box, 'svg', { 'aria-hidden': 'true' });
+
+    for (const level of LEVELS) {
+      const top = y(level.end), size = y(level.start) - top;
+      const g = svgEl(svg, 'g', { class: level.regime });
+      svgEl(g, 'rect', { class: 'zone', x: m.left, y: top, width: right - m.left, height: size });
+      svgEl(g, 'rect', { class: 'edge', x: right + 2, y: top + 1, width: 4, height: size - 2, rx: 2 });
+      svgEl(g, 'text', { x: right + 14, y: top + size / 2, 'dominant-baseline': 'central' }, level.name);
+    }
+    for (const points of [...LEVELS.map(l => l.start), 100]) {
+      svgEl(svg, 'line', { class: 'grid', x1: m.left, x2: right, y1: y(points), y2: y(points) });
+      svgEl(svg, 'text', { class: 'tick', x: m.left - 8, y: y(points), 'text-anchor': 'end', 'dominant-baseline': 'central' }, points);
+    }
+    for (const [d, label] of ticks(right - m.left)) {
+      svgEl(svg, 'text', { x: x(d), y: height - 6, 'text-anchor': 'middle' }, label);
+    }
+
+    const cross = svgEl(svg, 'line', { class: 'cross', y1: m.top, y2: bottom, visibility: 'hidden' });
+    svgEl(svg, 'path', { class: 'line', d: 'M' + data.map(d => `${x(d).toFixed(1)},${y(d.points).toFixed(1)}`).join('L') });
+    const dot = (parentLevel, attrs) => svgEl(svgEl(svg, 'g', { class: parentLevel.regime }), 'circle', { class: 'dot', ...attrs });
+
+    const last = data.at(-1);
+    dot(levelFor(last.points), { cx: x(last), cy: y(last.points), r: 6 });
+    // Put the label on the side of the dot that the line does not come from.
+    const falling = data.length > 1 && data.at(-2).points > last.points;
+    const below = falling && last.points > 10;
+    svgEl(svg, 'text', { class: 'last', x: x(last), y: y(last.points) + (below ? 24 : -14), 'text-anchor': 'middle' }, last.points);
+
+    const tip = document.createElement('div');
+    tip.className = 'tip';
+    tip.hidden = true;
+    tip.setAttribute('role', 'status');
+    box.append(tip);
+    let hoverDot = null;
+
+    moveTo = index => {
+      hover = index;
+      hoverDot?.parentNode.remove();
+      hoverDot = null;
+      tip.hidden = index === null;
+      cross.setAttribute('visibility', index === null ? 'hidden' : 'visible');
+      if (index === null) return;
+      const d = data[index], level = levelFor(d.points), px = x(d);
+      cross.setAttribute('x1', px);
+      cross.setAttribute('x2', px);
+      hoverDot = dot(level, { cx: px, cy: y(d.points), r: 5 });
+      const value = document.createElement('strong');
+      const key = document.createElement('span');
+      key.className = `key ${level.regime}`;
+      value.append(key, `${d.points} · ${level.name}`);
+      tip.replaceChildren(value, longDate(d));
+      const left = px + 14 + tip.offsetWidth > width ? px - 14 - tip.offsetWidth : px + 14;
+      tip.style.left = `${Math.max(0, left)}px`;
+    };
+
+    box.onpointermove = event => {
+      const px = event.clientX - box.getBoundingClientRect().left;
+      let best = 0;
+      data.forEach((d, i) => { if (Math.abs(x(d) - px) < Math.abs(x(data[best]) - px)) best = i; });
+      if (best !== hover) moveTo(best);
+    };
+  }
+
+  function show(newMonths) {
+    months = newMonths;
+    const start = new Date(HISTORY.at(-1).time);
+    start.setUTCMonth(start.getUTCMonth() - months);
+    data = HISTORY.filter(d => d.time >= start.getTime());
+    hover = null;
+    buttons.forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.months) === months));
+    rows.replaceChildren(...data.toReversed().map(d => {
+      const tr = document.createElement('tr');
+      for (const text of [longDate(d), d.points, levelFor(d.points).name]) {
+        tr.insertCell().textContent = text;
+      }
+      return tr;
+    }));
+    draw();
+  }
+
+  buttons.forEach(b => b.addEventListener('click', () => show(Number(b.dataset.months))));
+  box.addEventListener('pointerleave', () => moveTo(null));
+  box.addEventListener('blur', () => moveTo(null));
+  box.addEventListener('keydown', event => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    moveTo(Math.min(data.length - 1, Math.max(0, (hover ?? data.length - (step < 0 ? 0 : 1)) + step)));
+  });
+
+  show(3);
+  new ResizeObserver(() => { hover = null; draw(); }).observe(box);
+
+  // Keep a page that stays open up to date.
+  setInterval(() => { if (!document.hidden && hover === null) location.reload(); }, 30 * 60 * 1000);
+})();
+</script>
+{% endif %}
+</body>
+</html>

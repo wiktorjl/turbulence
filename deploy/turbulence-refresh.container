@@ -1,0 +1,27 @@
+# Podman Quadlet unit that downloads prices and recomputes the scores, then exits.
+# turbulence-refresh.timer starts it; to run it by hand:
+#   systemctl --user start turbulence-refresh.service
+#
+# It has no AutoUpdate= because it is not a running service. It uses the :latest
+# image that updating turbulence.container pulls.
+
+[Unit]
+Description=Refresh Turbulence market data and scores
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=ghcr.io/wiktorjl/turbulence:latest
+ContainerName=turbulence-refresh
+Entrypoint=/bin/sh
+Exec=-c "turbulence fetch-data && turbulence compute"
+Volume=turbulence-data:/data
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Type=oneshot
+Environment=REGISTRY_AUTH_FILE=%h/.config/containers/auth.json
+TimeoutStartSec=900

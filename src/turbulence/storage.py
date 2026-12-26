@@ -40,6 +40,13 @@ def _clean_ticker_filename(ticker: str) -> str:
     return ticker.replace('^', '').replace('/', '_')
 
 
+def _write_parquet(df: pd.DataFrame, path: Path) -> None:
+    """Write a parquet file atomically, so readers never see a partial file."""
+    tmp_path = path.with_name(f'.{path.name}.tmp')
+    df.to_parquet(tmp_path, index=False, engine='pyarrow')
+    tmp_path.replace(path)
+
+
 def save_prices(ticker: str, df: pd.DataFrame, replace: bool = False) -> None:
     """Save price data for a ticker, merging with any existing data.
 
@@ -85,7 +92,7 @@ def save_prices(ticker: str, df: pd.DataFrame, replace: bool = False) -> None:
     else:
         combined = save_df.sort_values('date').reset_index(drop=True)
 
-    combined.to_parquet(path, index=False, engine='pyarrow')
+    _write_parquet(combined, path)
     logger.info(f"Saved {len(combined)} rows for {ticker}")
 
 
@@ -150,7 +157,7 @@ def _save_result_parquet(filename: str, df: pd.DataFrame, dedup_col: str = 'date
     else:
         combined = save_df.sort_values(dedup_col).reset_index(drop=True)
 
-    combined.to_parquet(path, index=False, engine='pyarrow')
+    _write_parquet(combined, path)
 
 
 def _load_result_parquet(filename: str, start_date=None, end_date=None) -> pd.DataFrame:

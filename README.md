@@ -94,17 +94,26 @@ turbulence compute
 turbulence status --detailed
 ```
 
-### Docker
+### Docker or Podman
 
 ```bash
 # Build the image
 docker build -t turbulence .
 
 # Run with persistent data
-docker run -v turbulence-data:/root/.turbulence/data turbulence fetch-data
-docker run -v turbulence-data:/root/.turbulence/data turbulence compute
-docker run -v turbulence-data:/root/.turbulence/data turbulence status --detailed
+docker run --rm -v turbulence-data:/data turbulence fetch-data
+docker run --rm -v turbulence-data:/data turbulence compute
+docker run --rm -v turbulence-data:/data turbulence status --detailed
+
+# Serve the web page on http://localhost:8000
+docker run --rm -p 127.0.0.1:8000:8000 -v turbulence-data:/data turbulence serve --host 0.0.0.0
 ```
+
+The container runs as UID 1000 and stores data in `/data`. Earlier images ran as root and used `/root/.turbulence/data`; with a volume from one of those, start with a new volume and run `fetch-data` and `compute` again.
+
+### Web page
+
+`turbulence serve` shows the latest score in plain language, with a chart of the past year. It needs the `web` extra (`pip install -e ".[web]"`) and data from `fetch-data` and `compute`. To run it on a server with automatic updates, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Architecture
 

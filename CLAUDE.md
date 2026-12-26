@@ -40,6 +40,9 @@ mypy src/
 
 # Generate turbulence chart
 turbulence chart --ytd --output chart.png
+
+# Serve the web page (needs the web extra: pip install -e ".[web]")
+turbulence serve
 ```
 
 ## Architecture
@@ -59,6 +62,7 @@ The package uses a `src` layout with setuptools. Entry point: `turbulence.cli:ma
 - **`tier2.py`** — Gaussian HMM (hmmlearn), GJR-GARCH(1,1) (arch library, scales returns to % for numerical stability), Hamilton regime-switching (statsmodels MarkovRegression). All have rolling-window variants.
 - **`tier3.py`** — `KritzmanLiTurbulence` (Mahalanobis distance with Ledoit-Wolf shrinkage), `AbsorptionRatio` (PCA on 500-day window), `RegimeClustering` (GMM with 5 rolling features).
 - **`composite.py`** — `CompositeScorer` combines 5 normalized components with configurable weights using simple fixed thresholds (0.25, 0.50, 0.75) and 3-day persistence filter to prevent whipsaw.
+- **`web.py`** — Flask page (`templates/index.html`) showing the latest stored score for a general audience. Read-only, self-contained HTML, works under any URL prefix. Deployed with the Podman units in `deploy/`; see `docs/DEPLOYMENT.md`.
 - **`utils.py`** — Custom exceptions (`APIRateLimitError`, `MissingDataError`, `NumericalInstabilityError`), retry/rate-limit decorators, covariance matrix regularization.
 
 ## Configuration

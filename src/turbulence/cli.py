@@ -238,6 +238,46 @@ def chart(start_date, end_date, ytd, last_3m, last_6m, output):
         sys.exit(1)
 
 
+@main.command()
+@click.option(
+    '--host',
+    default='127.0.0.1',
+    show_default=True,
+    help='Address to listen on. Use 0.0.0.0 inside a container.'
+)
+@click.option(
+    '--port',
+    type=int,
+    default=8000,
+    show_default=True,
+    help='Port to listen on.'
+)
+def serve(host, port):
+    """
+    Serve a web page with the latest turbulence score.
+
+    Shows the most recent computed score in plain language, with a chart of the
+    past year. Reads stored results only; run fetch-data and compute to update them.
+
+    Requires the web extra: pip install -e ".[web]"
+
+    Examples:
+
+        turbulence serve
+
+        turbulence serve --host 0.0.0.0 --port 8080
+    """
+    try:
+        from turbulence.web import serve as serve_web
+
+        click.echo(f"Serving on http://{host}:{port}")
+        serve_web(host, port)
+
+    except Exception as e:
+        click.echo(f"Error: {str(e)}", err=True)
+        sys.exit(1)
+
+
 # Register subcommands from split modules
 from turbulence.cli_compute import compute, report  # noqa: E402
 from turbulence.cli_analysis import status, backtest  # noqa: E402

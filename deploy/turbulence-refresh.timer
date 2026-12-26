@@ -1,0 +1,14 @@
+# Goes in ~/.config/systemd/user/ (it is a plain systemd unit, not a Quadlet).
+
+[Unit]
+Description=Refresh Turbulence after US markets close
+
+[Timer]
+# Stocks close at 16:00 and the VIX at 16:15 New York time. The second run picks
+# up late corrections and covers a failed first run.
+OnCalendar=Mon..Fri 16:30 America/New_York
+OnCalendar=Mon..Fri 18:30 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target

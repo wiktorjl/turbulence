@@ -1,0 +1,41 @@
+# Podman Quadlet unit for the Turbulence web page. Setup, Tailscale Serve,
+# automatic updates and removal are described in docs/DEPLOYMENT.md.
+#
+# Serves http://127.0.0.1:5000/ on this host only; expose it with
+#   tailscale serve --bg --https=443 --set-path=/turbulence http://127.0.0.1:5000
+
+[Unit]
+Description=Turbulence web page
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=ghcr.io/wiktorjl/turbulence:latest
+AutoUpdate=registry
+Label=io.containers.autoupdate.authfile=%h/.config/containers/auth.json
+ContainerName=turbulence
+Exec=serve --host 0.0.0.0 --port 8000
+PublishPort=127.0.0.1:5000:8000
+# Prices and scores, written by turbulence-refresh.container.
+Volume=turbulence-data:/data
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+StopTimeout=15
+HealthCmd=python -c "import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=3).close()" http://127.0.0.1:8000/healthz
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=15s
+# Start (and auto-update) only counts as done once /healthz passes, so a broken
+# image fails its restart and podman auto-update rolls back to the previous one.
+Notify=healthy
+
+[Service]
+Environment=REGISTRY_AUTH_FILE=%h/.config/containers/auth.json
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
