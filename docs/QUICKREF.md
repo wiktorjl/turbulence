@@ -39,9 +39,6 @@ python -m turbulence.cli fetch-data --start-date 2020-01-01
 
 # Recompute (fast)
 python -m turbulence.cli compute
-
-# Retrain models (weekly)
-python -m turbulence.cli compute --retrain
 ```
 
 ## Data Storage
@@ -65,7 +62,6 @@ All data stored as **parquet files** in `~/.turbulence/data/` (configurable via 
 
 ## Pro Tips
 
-- Retrain models monthly for best accuracy
 - Combine with your own S/R analysis
 - Trust low/extreme regimes more than borderline cases
 - Use filtered probabilities, not hard regime switches

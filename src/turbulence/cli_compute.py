@@ -163,12 +163,7 @@ def _build_composite_df(spy_data):
     help='Which indicator tiers to compute. tier1 stores VIX regimes only; tier2 and tier3 store '
          'nothing. Default: all'
 )
-@click.option(
-    '--retrain',
-    is_flag=True,
-    help='Retrain statistical models (HMM, GARCH) before computing.'
-)
-def compute(start_date, end_date, indicators, retrain):
+def compute(start_date, end_date, indicators):
     """
     Calculate all turbulence indicators and store results.
 
@@ -191,9 +186,6 @@ def compute(start_date, end_date, indicators, retrain):
 
         # Compute only Tier 1 indicators for recent data
         turbulence compute --start-date 2024-01-01 --indicators tier1
-
-        # Retrain models and compute all indicators
-        turbulence compute --retrain
     """
     try:
         if end_date is None:
@@ -204,9 +196,6 @@ def compute(start_date, end_date, indicators, retrain):
             click.echo(f"Date range: {start_date.date()} to {end_date.date()}")
         else:
             click.echo(f"Computing for all available data through {end_date.date()}")
-
-        if retrain:
-            click.echo("Retraining statistical models...")
 
         import pandas as pd
         import numpy as np

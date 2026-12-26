@@ -23,7 +23,7 @@ The turbulence system computes indicators in three tiers of increasing sophistic
 - Hidden Markov Models (2-3 state Gaussian HMM)
 - Hamilton regime-switching models
 
-**Speed:** Moderate (10-20 seconds without retraining)
+**Speed:** Moderate (10-20 seconds, models are refitted on every run)
 **Data required:** SPY returns (252+ days)
 **Output:** GARCH conditional volatility (the HMM and Hamilton models are library functions; `compute` does not run them)
 
@@ -114,30 +114,11 @@ turbulence compute --indicators tier3
 **Use case:** Testing turbulence only
 **⚠️ WARNING:** Stores nothing and does NOT update composite score!
 
-### `turbulence compute --retrain`
-
-```bash
-turbulence compute --retrain
-```
-
-**Computes:** All tiers + retrains models from scratch
-**Time:** 2-5 minutes
-**Use case:** Weekly/monthly model updates
-**Updates:** Everything + fresh model parameters ✅
-
-**When to use:**
-- First of month (monthly retraining)
-- After major market events
-- When model parameters seem stale
-- After adding significant historical data
-
 ## Decision Matrix
 
 | Scenario | Command | Time | Composite Updated? |
 |----------|---------|------|-------------------|
 | **Daily pre-market** | `turbulence compute` | 30-60s | ✅ YES |
-| **Weekly analysis** | `turbulence compute --retrain` | 2-5m | ✅ YES |
-| **Monthly maintenance** | `turbulence compute --retrain --indicators all` | 2-5m | ✅ YES |
 | **Quick VIX check** | `turbulence compute --indicators tier1` | <5s | ❌ NO (stale!) |
 | **Testing GARCH only** | `turbulence compute --indicators tier2` | 10-20s | ❌ NO (stale!) |
 | **Testing turbulence only** | `turbulence compute --indicators tier3` | 10-15s | ❌ NO (stale!) |
@@ -225,18 +206,18 @@ turbulence chart --last-3m
 **Frequency:** Every trading day
 **Purpose:** Full daily update
 
-### Weekly Analysis (FULL RETRAIN)
+### Weekly Analysis (FULL DATA REFRESH)
 
 ```bash
 turbulence fetch-data --start-date 2020-01-01
-turbulence compute --retrain    # ← Retrain models
+turbulence compute
 turbulence status --detailed
 turbulence chart --ytd
 ```
 
 **Time:** ~5 minutes total
 **Frequency:** Weekly (Friday evening or Sunday)
-**Purpose:** Model maintenance, verify parameters
+**Purpose:** Fill data gaps, review the trend
 
 ### Monthly Review (COMPREHENSIVE)
 
@@ -244,8 +225,8 @@ turbulence chart --ytd
 # Full refresh
 turbulence fetch-data --start-date 2020-01-01
 
-# Retrain everything from scratch
-turbulence compute --retrain --indicators all
+# Recompute everything
+turbulence compute
 
 # Check current regime
 turbulence status --detailed
@@ -281,7 +262,6 @@ turbulence status --detailed
 |---------|-----------|-----------------|
 | `turbulence fetch-data` | 10-15s | 5-10s |
 | `turbulence compute` (all) | 45-60s | 30-45s |
-| `turbulence compute --retrain` | 3-5m | 2-3m |
 | `turbulence status` | Instant | Instant |
 | `turbulence chart` | 2-3s | 2-3s |
 
@@ -291,7 +271,6 @@ turbulence status --detailed
 - First run slower due to cold cache
 
 **Optimization tips:**
-- Don't retrain daily (models are stable)
 - Cache frequently accessed data
 - Run compute in background while reviewing charts
 

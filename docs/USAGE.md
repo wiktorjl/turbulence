@@ -58,9 +58,6 @@ python -m turbulence.cli compute --indicators tier1
 
 # Store results from a date on (earlier prices still warm up the windows)
 python -m turbulence.cli compute --start-date 2024-01-01
-
-# Retrain statistical models first (monthly recommended)
-python -m turbulence.cli compute --retrain
 ```
 
 This generates:
@@ -134,7 +131,7 @@ Regime Interpretation:
 - Garman-Klass volatility (OHLC-based, 8x more efficient than close-to-close)
 - Rolling percentiles (auto-adapting to recent market conditions)
 
-**Tier 2: Statistical Models** (retrain weekly/monthly)
+**Tier 2: Statistical Models** (refitted on every compute)
 - Hidden Markov Models (2-3 state Gaussian HMM, uses filtered probabilities)
 - GJR-GARCH(1,1) with Student's t distribution (captures volatility clustering)
 - Hamilton regime-switching models (Markov regression with switching variance)
@@ -170,7 +167,7 @@ Regime thresholds:
 - All statistics use rolling windows (30, 60, 252 days)
 - HMM uses filtered probabilities (forward algorithm) NOT Viterbi decoding
 - Walk-forward validation (train on 3 years, test on 6 months, step forward)
-- Models retrained on expanding windows (never future data)
+- Models refitted on rolling windows (never future data)
 
 ### Whipsaw Prevention
 
@@ -413,8 +410,8 @@ python -m turbulence.cli status --date $(date -d "yesterday" +%Y-%m-%d) --detail
 # 1. Full historical refresh (in case of data gaps)
 python -m turbulence.cli fetch-data --start-date 2020-01-01
 
-# 2. Retrain statistical models (GARCH, HMM)
-python -m turbulence.cli compute --retrain
+# 2. Recompute all indicators
+python -m turbulence.cli compute
 
 # 3. Check regime trend over past week
 for date in $(seq 5 -1 0); do
@@ -440,8 +437,8 @@ done
 # 1. Full data refresh
 python -m turbulence.cli fetch-data --start-date 2020-01-01
 
-# 2. Retrain all models with full history
-python -m turbulence.cli compute --retrain --indicators all
+# 2. Recompute all indicators with full history
+python -m turbulence.cli compute
 
 # 3. Validate current regime
 python -m turbulence.cli status --detailed
@@ -613,24 +610,11 @@ turbulence status --detailed
 # 1. Full data refresh (all tickers, full history)
 python -m turbulence.cli fetch-data --start-date 2020-01-01
 
-# 2. Retrain statistical models
-python -m turbulence.cli compute --retrain
+# 2. Recompute all indicators
+python -m turbulence.cli compute
 
 # 3. Generate report (when implemented)
 # python -m turbulence.cli report --output weekly_report.html
-```
-
-### Monthly Model Retraining
-
-```bash
-# 1. Fetch full dataset
-python -m turbulence.cli fetch-data
-
-# 2. Retrain all models (GARCH, HMM, regime-switching)
-python -m turbulence.cli compute --retrain --indicators all
-
-# 3. Validate model fit (check BIC, log-likelihood)
-# Use walk-forward backtest to verify performance
 ```
 
 ## Data Storage
