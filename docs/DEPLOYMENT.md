@@ -1,5 +1,11 @@
 # Deployment
 
+There are two ways to run the same image, `ghcr.io/wiktorjl/turbulence:latest`:
+
+- **Podman and Tailscale Serve** (remi): private to the tailnet. Described first.
+- **Docker Compose and Traefik** (soto): public. See
+  [Docker Compose and Traefik](#docker-compose-and-traefik).
+
 The web page runs on a server as two rootless Podman containers that share one
 volume. Both use `ghcr.io/wiktorjl/turbulence:latest`.
 
@@ -77,4 +83,36 @@ systemctl --user stop turbulence.service
 rm ~/.config/containers/systemd/turbulence*.container ~/.config/systemd/user/turbulence-refresh.timer
 systemctl --user daemon-reload
 podman volume rm turbulence-data
+```
+
+## Docker Compose and Traefik
+
+`deploy/compose.yaml` runs the page and the refresh as two containers behind a
+Traefik that is already running, at `https://soto.wiktor.io/turbulence`. To use
+another host name, change the router rule in the file.
+
+```bash
+mkdir -p ~/turbulence
+cp deploy/compose.yaml ~/turbulence/   # or scp it; no checkout is needed
+cd ~/turbulence
+docker compose up -d                   # first data takes a minute or two
+docker compose ps
+```
+
+The `refresh` container stays running. It refreshes at startup and then on the
+same schedule as the Podman timer.
+
+Updates are manual:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+To stay on one version, put `TURBULENCE_TAG=sha-<commit>` in `~/turbulence/.env`
+and run `docker compose up -d`.
+
+```bash
+docker compose logs --tail 50 refresh   # troubleshoot
+docker compose restart refresh          # refresh now
+docker compose down                     # remove; add -v to delete the data too
 ```

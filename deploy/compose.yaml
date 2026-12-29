@@ -1,0 +1,91 @@
+# Docker Compose deployment behind an existing Traefik, used on soto:
+#   https://soto.wiktor.io/turbulence
+#
+# Counterpart of the Podman units in this directory. Needs an external Docker
+# network named `proxy` that Traefik is attached to, a `websecure` entrypoint and
+# a `letsencrypt` certificate resolver.
+#
+#   docker compose up -d                          # install or apply changes
+#   docker compose pull && docker compose up -d   # update to the newest image
+name: turbulence
+
+x-common: &common
+  image: ghcr.io/wiktorjl/turbulence:${TURBULENCE_TAG:-latest}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  volumes:
+    - data:/data
+
+services:
+  web:
+    <<: *common
+    command: ["serve", "--host", "0.0.0.0", "--port", "8000"]
+    expose:
+      - "8000"
+    networks:
+      - proxy
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.turbulence.rule=Host(`soto.wiktor.io`) && (Path(`/turbulence`) || PathPrefix(`/turbulence/`))"
+      - "traefik.http.routers.turbulence.entrypoints=websecure"
+      - "traefik.http.routers.turbulence.tls=true"
+      - "traefik.http.routers.turbulence.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.turbulence.priority=100"
+      - "traefik.http.routers.turbulence.service=turbulence"
+      - "traefik.http.routers.turbulence.middlewares=turbulence-strip"
+      - "traefik.http.middlewares.turbulence-strip.stripprefix.prefixes=/turbulence"
+      - "traefik.http.services.turbulence.loadbalancer.server.port=8000"
+
+  # Replaces turbulence-refresh.timer: refreshes once at startup (which covers a
+  # run missed while the host was down), then at 16:30 and 18:30 New York time,
+  # Monday to Friday. `$$` is Compose escaping for a literal `$`.
+  refresh:
+    <<: *common
+    environment:
+      TZ: America/New_York
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        refresh() {
+          if timeout 900 sh -c "turbulence fetch-data && turbulence compute"; then
+            touch /tmp/last-success
+          else
+            echo "Refresh failed; the next scheduled run will try again." >&2
+          fi
+        }
+        refresh
+        while true; do
+          case "$$(date +%u-%H%M)" in
+            [1-5]-1630|[1-5]-1830) refresh; sleep 60 ;;
+            *) sleep 20 ;;
+          esac
+        done
+    # Unhealthy after 73 hours without a success; Friday 18:30 to Monday 16:30 is 70.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.stat('/tmp/last-success').st_mtime > 73 * 3600)"]
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 15m
+
+volumes:
+  data:
+
+networks:
+  proxy:
+    external: true
