@@ -256,8 +256,9 @@ def serve(host, port):
     """
     Serve a web page with the latest turbulence score.
 
-    Shows the most recent computed score in plain language, with a chart of the
-    past year. Reads stored results only; run fetch-data and compute to update them.
+    Shows the most recent computed score with its components, the past year's
+    history and a technical description of the model. Reads stored results only;
+    run fetch-data and compute to update them.
 
     Requires the web extra: pip install -e ".[web]"
 

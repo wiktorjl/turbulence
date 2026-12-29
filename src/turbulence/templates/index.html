@@ -3,228 +3,407 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>{% if reading %}{{ reading.points }} · {{ reading.level.name }} – {% endif %}Market turbulence</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23257de0'/%3E%3Cpath d='M5 17c3.500-7 7-7 11 0s7.500 7 11 0' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="dark">
+<title>{% if reading %}{{ '%.1f' | format(reading.points) }} {{ reading.level.name }} – {% endif %}Market turbulence</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32'/%3E%3Cpath d='M2 22h6l4-13 6 17 5-10h7' fill='none' stroke='%23ff9f1c' stroke-width='3'/%3E%3C/svg%3E">
 <style>
   :root {
-    --page: #f9f9f9; --surface: #ffffff; --border: rgba(11,11,11,.10);
-    --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
-    --low: #008a17; --normal: #257de0; --elevated: #f2a600; --extreme: #dc3c3d;
-    --wash: .08;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --page: #0b0b0b; --surface: #191919; --border: rgba(255,255,255,.10);
-      --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
-      --low: #0aac23; --normal: #338ced; --elevated: #d28e05; --extreme: #dc3c3d;
-      --wash: .13;
-    }
+    color-scheme: dark;
+    --bg: #000; --bar: #1d1d1d; --rule: #383838; --grid: #232323;
+    --amber: #ff9f1c; --amber-dim: #4a2e08; --value: #f4f4f4; --text: #c9c9c9; --dim: #979797;
+    --strip: #7a1016; --up: #35c26e; --down: #ff5a5f;
+    --low: #1fa85a; --normal: #3d8bff; --elevated: #d9ad00; --extreme: #f0383f;
   }
   .low { --level: var(--low); } .normal { --level: var(--normal); }
   .elevated { --level: var(--elevated); } .extreme { --level: var(--extreme); }
 
   * { box-sizing: border-box; }
+  html { scroll-padding-top: 34px; }
   body {
-    margin: 0; background: var(--page); color: var(--ink);
-    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-    -webkit-font-smoothing: antialiased;
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.45 Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace;
   }
-  main { max-width: 880px; margin: 0 auto; padding: 40px 20px 56px; }
-  h1, h2, p, dl, dd { margin: 0; }
-  .site { font-size: 15px; font-weight: 600; margin-bottom: 20px; }
-  .card {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 16px; padding: 32px; margin-bottom: 16px;
-  }
-  .muted { color: var(--ink-2); }
-  .notice {
-    border-left: 3px solid var(--elevated); padding: 2px 0 2px 12px;
-    margin-bottom: 20px; font-size: 15px;
-  }
+  h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; font: inherit; }
+  a { color: var(--amber); }
+  :focus-visible { outline: 1px solid var(--value); outline-offset: 1px; }
 
-  /* Reading */
-  .reading { display: flex; justify-content: space-between; align-items: center; gap: 32px; }
-  .reading h1 { font-size: 34px; line-height: 1.15; letter-spacing: -.02em; margin: 6px 0 10px; text-wrap: balance; }
-  .reading p { text-wrap: balance; }
-  .reading .summary { font-size: 18px; max-width: 32em; }
-  .score { flex: none; text-align: right; }
-  .score strong { display: block; font-size: 88px; line-height: .95; font-weight: 600; letter-spacing: -.04em; }
+  /* Top lines */
+  .top { display: flex; flex-wrap: wrap; gap: 0 20px; padding: 5px 8px; color: var(--amber); }
+  .top h1 { color: var(--value); }
+  .top .asof { margin-left: auto; }
+  nav { position: sticky; top: 0; z-index: 2; display: flex; overflow-x: auto; background: var(--strip); }
+  nav a { flex: none; padding: 4px 14px 4px 8px; color: #fff; text-decoration: none; }
+  nav a:hover { background: #a3161e; }
+  nav a:focus-visible { outline-offset: -2px; }
+  .notice { padding: 4px 8px; background: var(--amber); color: #000; }
 
-  .scale { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 2px; margin-top: 40px; }
-  .scale .bar { height: 10px; background: var(--level); }
-  .scale > div:first-child .bar { border-radius: 5px 0 0 5px; }
-  .scale > div:nth-child(4) .bar { border-radius: 0 5px 5px 0; }
-  .scale .name { font-size: 14px; margin-top: 10px; color: var(--ink-2); }
-  .scale .current .name { color: var(--ink); font-weight: 600; }
-  .scale .range { font-size: 13px; color: var(--ink-2); }
-  .marker {
-    position: absolute; top: 5px; width: 24px; height: 24px; border-radius: 50%;
-    transform: translate(-50%, -50%); background: var(--level);
-    border: 4px solid var(--surface); box-shadow: 0 0 0 2px var(--ink);
-  }
-  .confirmed { margin-top: 20px; font-size: 14px; }
+  /* Panels share one-pixel rules, like tiled windows */
+  .panels { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1px; background: var(--rule); border-block: 1px solid var(--rule); }
+  .panel { grid-column: span 12; min-width: 0; background: var(--bg); }
+  .panel > header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 26px; padding: 0 8px; background: var(--bar); }
+  .panel h2 { color: var(--amber); }
+  .panel > header .note { margin-left: auto; color: var(--dim); }
+  .body { padding: 8px; }
+  .scroll { overflow-x: auto; }
 
-  .compare { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--grid); }
-  .compare dt { font-size: 14px; color: var(--ink-2); }
-  .compare dd { font-size: 26px; font-weight: 600; line-height: 1.3; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 2px 8px; text-align: left; white-space: nowrap; font-weight: 400; }
+  thead th { color: var(--dim); border-bottom: 1px solid var(--rule); }
+  tbody th { color: var(--amber); }
+  td { color: var(--value); }
+  td.text { color: var(--text); }
+  .num { text-align: right; }
+  tbody tr:hover { background: #141414; }
+  tfoot th, tfoot td { border-top: 1px solid var(--rule); color: var(--value); }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .tag { white-space: nowrap; }
+  .tag::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--level); }
 
-  /* History */
-  .head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 20px; }
-  h2 { font-size: 20px; line-height: 1.3; letter-spacing: -.01em; }
-  .ranges { display: flex; border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
-  .ranges button {
-    font: inherit; font-size: 14px; color: var(--ink-2); background: none; border: 0;
-    border-radius: 7px; padding: 6px 14px; cursor: pointer;
-  }
-  .ranges button:hover { color: var(--ink); }
-  .ranges button[aria-pressed="true"] { background: var(--grid); color: var(--ink); font-weight: 600; }
-  :focus-visible { outline: 2px solid var(--normal); outline-offset: 2px; }
+  /* Score */
+  .last { display: flex; align-items: baseline; gap: 14px; }
+  .last strong { font-size: 60px; line-height: 1; font-weight: 400; letter-spacing: -.04em; color: var(--value); }
+  .last .regime { padding: 2px 8px; font-size: 16px; background: var(--level); color: #000; }
+  .scale { position: relative; margin: 20px 0 10px; padding-top: 8px; }
+  .scale .bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+  .scale .bars div { border-top: 6px solid var(--level); padding-top: 3px; color: var(--dim); }
+  .scale .bars .current { color: var(--value); }
+  .scale .pointer { position: absolute; top: 0; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-top: 8px solid var(--value); border-bottom: 0; }
+  .facts { display: grid; grid-template-columns: auto 1fr; margin-top: 10px; }
+  .facts dt, .facts dd { padding: 2px 0; border-top: 1px solid var(--grid); }
+  .facts dt { color: var(--amber); padding-right: 16px; }
+  .facts dd { text-align: right; color: var(--value); }
+  .facts small { font-size: inherit; color: var(--dim); }
 
-  #chart { position: relative; height: 320px; border-radius: 6px; touch-action: pan-y; }
-  #chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
-  #chart text { font-size: 13px; fill: var(--ink-2); }
-  #chart .tick { font-variant-numeric: tabular-nums; }
-  #chart .zone { fill: var(--level); opacity: var(--wash); }
-  #chart .edge { fill: var(--level); }
+  /* Chart */
+  .ranges { display: flex; }
+  .ranges button { font: inherit; color: var(--amber); background: none; border: 0; padding: 4px 10px; cursor: pointer; }
+  .ranges button:hover { background: #333; }
+  .ranges button[aria-pressed="true"] { background: var(--amber); color: #000; }
+  /* Fixed columns, so the chart does not move as values change length */
+  .track { display: grid; grid-template-columns: repeat(auto-fill, minmax(19ch, 1fr)); padding: 4px 8px; }
+  .track span { color: var(--dim); white-space: nowrap; }
+  .track b { font-weight: 400; color: var(--value); }
+  #chart { position: relative; height: 372px; touch-action: pan-y; }
+  #chart svg { display: block; width: 100%; height: 100%; }
+  #chart text { font-size: 12px; fill: var(--dim); }
+  #chart .name { paint-order: stroke; stroke: var(--bg); stroke-width: 4; stroke-linejoin: round; }
   #chart .grid { stroke: var(--grid); }
-  #chart .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-  #chart .dot { fill: var(--level); stroke: var(--surface); stroke-width: 2; }
-  #chart .last { font-size: 15px; font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4; stroke-linejoin: round; }
-  #chart .cross { stroke: var(--axis); }
-  .tip {
-    position: absolute; top: 8px; pointer-events: none; white-space: nowrap;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: 0 4px 16px rgba(0,0,0,.12); padding: 8px 12px; font-size: 13px; color: var(--ink-2);
+  #chart .limit { stroke: #6e6e6e; stroke-dasharray: 6 4; }
+  #chart .area { fill: var(--amber); opacity: .12; }
+  #chart .line { fill: none; stroke: var(--amber); stroke-width: 2; stroke-linejoin: round; }
+  #chart .band { fill: var(--level); }
+  #chart .cross { stroke: var(--value); }
+  #chart .dot { fill: var(--amber); stroke: var(--bg); stroke-width: 2; }
+  #chart .flag { fill: var(--amber); }
+  #chart .flag-text { fill: #000; }
+
+  /* Components */
+  .bar { position: relative; height: 10px; background: var(--amber-dim); }
+  .bar i { position: absolute; inset: 0 auto 0 0; background: var(--amber); }
+  .spark { display: block; width: 110px; height: 20px; }
+  .spark polyline { fill: none; stroke: var(--amber); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .log { max-height: 356px; overflow: auto; }
+  .log thead th { position: sticky; top: 0; background: var(--bg); box-shadow: 0 1px var(--rule); border: 0; }
+  .sub { padding: 10px 8px 2px; color: var(--amber); }
+
+  /* Model */
+  .spec { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 1px; background: var(--rule); }
+  .spec section { background: var(--bg); padding: 10px 12px 14px; }
+  .spec h3 { display: flex; justify-content: space-between; gap: 12px; color: var(--amber); }
+  .spec h3 span { color: var(--dim); }
+  .spec p, .spec li { max-width: 78ch; margin-top: 8px; }
+  .spec ul { padding-left: 2ch; }
+  .spec li::marker { content: "- "; color: var(--amber); }
+  .eq { margin-top: 8px; padding: 6px 10px; overflow-x: auto; background: #111; color: var(--value); white-space: pre; line-height: 1.7; }
+  .eq sub, .eq sup { font-size: 10px; line-height: 0; }
+  footer.end { padding: 10px 8px 24px; color: var(--dim); }
+
+  @media (min-width: 1000px) {
+    .p-score { grid-column: span 4; } .p-chart { grid-column: span 8; }
   }
-  .tip strong { display: block; font-size: 16px; color: var(--ink); }
-  .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--level); margin-right: 6px; }
-
-  details { margin-top: 16px; font-size: 14px; }
-  summary { cursor: pointer; color: var(--ink-2); }
-  .table { max-height: 320px; overflow: auto; margin-top: 12px; }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th, td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--grid); }
-  th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
-
-  .about p { margin-top: 10px; max-width: 42em; }
-  footer { font-size: 13px; color: var(--ink-2); padding: 8px 4px; }
-
+  @media (min-width: 1300px) {
+    .p-parts { grid-column: span 7; } .p-inputs { grid-column: span 5; }
+    .p-regimes { grid-column: span 5; } .p-log { grid-column: span 7; }
+  }
   @media (max-width: 600px) {
-    main { padding: 24px 12px 40px; }
-    .site { margin-left: 4px; }
-    .card { padding: 22px 18px; }
-    .reading { flex-direction: column-reverse; align-items: flex-start; gap: 18px; }
-    .reading h1 { font-size: 27px; }
-    .reading .summary { font-size: 17px; }
-    .score { text-align: left; }
-    .score strong { font-size: 76px; }
-    .scale { margin-top: 28px; }
-    .compare { column-gap: 12px; }
-    .compare dt { font-size: 13px; }
-    #chart { height: 280px; }
+    .top .asof { margin-left: 0; }
+    .panel > header .note { margin-left: 0; }
+    .ranges button { padding: 8px 12px; }
+    nav a { padding-block: 9px; }
+    th, td { padding-inline: 6px; }
+    .scale .bars span { display: block; }
+    #chart { height: 300px; }
   }
 </style>
 </head>
 <body>
-<main>
-  <p class="site">Market turbulence</p>
+{% macro tag(regime) %}<span class="tag {{ regime }}">{{ regime | capitalize }}</span>{% endmacro %}
+{% macro pct(value) %}<td class="num {{ 'up' if value and value > 0 else 'down' if value and value < 0 }}">{{ '–' if value is none else '%+.2f' | format(value) }}</td>{% endmacro %}
+
+<div class="top">
+  <span>TURB</span>
+  <h1>US cross-asset market turbulence</h1>
+  {% if reading %}<span class="asof">As of {{ reading.date }}</span>{% endif %}
+</div>
 
 {% if not reading %}
-  <section class="card">
-    <h1>No reading yet</h1>
-    <p class="muted">The first market data is still being collected. Check back in a few minutes.</p>
-  </section>
+<nav aria-label="Sections"><a href="#main">Status</a></nav>
+<main id="main" class="body">
+  <p>No reading yet. The first market data is still being collected. Check back in a few minutes.</p>
+</main>
 {% else %}
-  {% if reading.is_stale %}
-  <p class="notice" role="status">This reading is out of date. The latest one available is from {{ reading.date }}.</p>
-  {% endif %}
-
-  <section class="card {{ reading.level.regime }}">
-    <div class="reading">
-      <div>
-        <p class="muted">{{ 'Today' if reading.is_today else 'Latest market close' }}, {{ reading.date }}</p>
-        <h1>{{ reading.level.headline }}</h1>
-        <p class="summary muted">{{ reading.level.summary }}</p>
-      </div>
-      <p class="score"><strong>{{ reading.points }}</strong><span class="muted">out of 100</span></p>
-    </div>
-
-    <div class="scale" role="img" aria-label="Turbulence is {{ reading.points }} out of 100, in the {{ reading.level.name }} range">
-      {% for level in levels %}
-      <div class="{{ level.regime }}{{ ' current' if level.regime == reading.level.regime }}">
-        <div class="bar"></div>
-        <div class="name">{{ level.name }}</div>
-        <div class="range">{{ level.start }}–{{ level.end if loop.last else level.end - 1 }}</div>
-      </div>
-      {% endfor %}
-      <div class="marker" style="left: {{ reading.points }}%"></div>
-    </div>
-
-    {% if reading.confirmed_level.regime != reading.level.regime %}
-    <p class="confirmed muted">The confirmed level is still <strong>{{ reading.confirmed_level.name }}</strong>. It changes only when a new level lasts three trading days in a row, so one unusual day doesn’t flip it.</p>
-    {% endif %}
-
-    {% if reading.comparisons %}
-    <dl class="compare">
-      {% for item in reading.comparisons %}
-      <div><dt>{{ item.label }}</dt><dd>{{ item.points }}</dd></div>
-      {% endfor %}
-    </dl>
-    {% endif %}
-  </section>
-
-  <section class="card">
-    <div class="head">
-      <div>
-        <h2>How it has changed</h2>
-        <p class="muted">The higher the line, the more turbulent the markets.</p>
-      </div>
-      <div class="ranges" role="group" aria-label="Time range">
-        <button type="button" data-months="1" aria-pressed="false">1 month</button>
-        <button type="button" data-months="3" aria-pressed="true">3 months</button>
-        <button type="button" data-months="12" aria-pressed="false">1 year</button>
-      </div>
-    </div>
-    <div id="chart" tabindex="0" role="group" aria-label="Line chart of daily turbulence scores. Use the left and right arrow keys to read each day."></div>
-    <details>
-      <summary>Show these numbers as a table</summary>
-      <div class="table"><table>
-        <thead><tr><th scope="col">Date</th><th scope="col">Score</th><th scope="col">Level</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table></div>
-    </details>
-  </section>
-
-  <section class="card about">
-    <h2>What this measures</h2>
-    <p>Turbulence is how unsettled financial markets are, on a scale from 0 to 100. It does not say whether prices are going up or down, and it does not predict what happens next.</p>
-    <p>The score blends five signs of stress. They include the VIX, often called Wall Street’s “fear gauge”, how much US stocks are actually swinging, and whether stocks, bonds, gold and the dollar are moving in unusual ways compared with each other. Most are judged against the past year.</p>
-  </section>
+<nav aria-label="Sections">
+  <a href="#score">Score</a>
+  <a href="#history">History</a>
+  {% if reading.components %}<a href="#components">Components</a>{% endif %}
+  {% if reading.inputs %}<a href="#inputs">Inputs</a>{% endif %}
+  <a href="#regimes">Regimes</a>
+  <a href="#log">Daily log</a>
+  <a href="#model">Model</a>
+</nav>
+{% if reading.is_stale %}
+<p class="notice" role="status">This reading is out of date. The latest one available is from {{ reading.date }}.</p>
 {% endif %}
 
-  <footer>Updated after US markets close on trading days. Price data from Yahoo Finance. For information only, not investment advice.</footer>
+<main class="panels">
+  <section class="panel p-score" id="score">
+    <header><h2>Composite score</h2><span class="note">0–100</span></header>
+    <div class="body">
+      <p class="last"><strong>{{ '%.1f' | format(reading.points) }}</strong><span class="regime {{ reading.level.regime }}">{{ reading.level.name }}</span></p>
+      <div class="scale" role="img" aria-label="Score {{ '%.1f' | format(reading.points) }} out of 100, in the {{ reading.level.name }} range">
+        <div class="pointer" style="left: {{ reading.points }}%"></div>
+        <div class="bars">
+          {% for level in levels %}
+          <div class="{{ level.regime }}{{ ' current' if level.regime == reading.level.regime }}"><span>{{ level.start }}</span> {{ level.name }}</div>
+          {% endfor %}
+        </div>
+      </div>
+      <p>{{ reading.level.summary }}</p>
+      <dl class="facts">
+        <dt>Confirmed regime</dt><dd>{{ tag(reading.confirmed_level.regime) }}</dd>
+        {% for item in reading.changes %}
+        <dt>Change {{ item.label }}</dt><dd>{{ '%+.1f' | format(item.points) }}</dd>
+        {% endfor %}
+        <dt>1Y high</dt><dd><small>{{ reading.year.high_date }}</small> {{ '%.1f' | format(reading.year.high) }}</dd>
+        <dt>1Y low</dt><dd><small>{{ reading.year.low_date }}</small> {{ '%.1f' | format(reading.year.low) }}</dd>
+        <dt>1Y mean</dt><dd>{{ '%.1f' | format(reading.year.mean) }}</dd>
+      </dl>
+      {% if reading.confirmed_level.regime != reading.level.regime %}
+      <p style="margin-top: 8px">The confirmed regime is still {{ reading.confirmed_level.name }}. It changes once a new regime has held for three trading days in a row.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="panel p-chart" id="history">
+    <header>
+      <h2>Score history</h2>
+      <div class="ranges" role="group" aria-label="Time range">
+        <button type="button" data-months="1" aria-pressed="false">1M</button>
+        <button type="button" data-months="3" aria-pressed="false">3M</button>
+        <button type="button" data-months="6" aria-pressed="false">6M</button>
+        <button type="button" data-months="12" aria-pressed="true">1Y</button>
+      </div>
+      <span class="note">Strip: confirmed regime</span>
+    </header>
+    <div class="track" id="track"></div>
+    <div id="chart" tabindex="0" role="group" aria-label="Line chart of daily scores. Use the left and right arrow keys to read each day. The daily log below holds the same numbers."></div>
+  </section>
+
+  {% if reading.components %}
+  <section class="panel p-parts" id="components">
+    <header><h2>Score by component</h2><span class="note">Points out of 100, rounded</span></header>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Component</th><th scope="col">Scale</th><th scope="col" class="num">Value</th><th scope="col" class="num">Weight</th><th scope="col" class="num">Adds</th><th scope="col" class="num">1D</th><th scope="col" style="min-width: 110px">Adds / max</th><th scope="col">Value, 3M</th></tr></thead>
+      <tbody>
+        {% for c in reading.components %}
+        <tr>
+          <th scope="row">{{ c.name }}</th>
+          <td class="text">{{ c.scale }}</td>
+          <td class="num">{{ '%.1f' | format(c.value) }}</td>
+          <td class="num">{{ c.weight }}%</td>
+          <td class="num">{{ '%.1f' | format(c.contribution) }}</td>
+          <td class="num">{{ '–' if c.change is none else '%+.1f' | format(c.change) }}</td>
+          <td><div class="bar" style="width: {{ c.weight * 4 }}%"><i style="width: {{ '%.1f' | format(c.value) }}%"></i></div></td>
+          <td><svg class="spark" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ c.spark }}"/></svg></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><th scope="row">Composite</th><td></td><td></td><td class="num">100%</td><td class="num">{{ '%.1f' | format(reading.points) }}</td><td class="num">{% if reading.changes %}{{ '%+.1f' | format(reading.changes[0].points) }}{% endif %}</td><td colspan="2"></td></tr></tfoot>
+    </table></div>
+  </section>
+  {% endif %}
+
+  {% if reading.inputs %}
+  <section class="panel p-inputs" id="inputs">
+    <header><h2>Model inputs</h2><span class="note">Change, %</span></header>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Ticker</th><th scope="col">Market</th><th scope="col" class="num">Last</th><th scope="col" class="num">1D</th><th scope="col" class="num">5D</th><th scope="col" class="num">21D</th><th scope="col">Feeds</th></tr></thead>
+      <tbody>
+        {% for row in reading.inputs %}
+        <tr><th scope="row">{{ row.ticker }}</th><td class="text">{{ row.name }}</td><td class="num">{{ '%.2f' | format(row.last) }}</td>{% for change in row.changes %}{{ pct(change) }}{% endfor %}<td class="text">{{ row.feeds }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% endif %}
+
+  <section class="panel p-regimes" id="regimes">
+    <header><h2>Confirmed regimes, past year</h2><span class="note">{{ reading.year.days }} trading days</span></header>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Regime</th><th scope="col" class="num">From</th><th scope="col" class="num">Days</th><th scope="col" class="num">Share</th><th scope="col" class="num">Mean score</th></tr></thead>
+      <tbody>
+        {% for row in reading.regimes.time %}
+        <tr><td>{{ tag(row.level.regime) }}</td><td class="num">{{ row.level.start }}</td><td class="num">{{ row.days }}</td><td class="num">{{ '%.0f' | format(row.share) }}%</td><td class="num">{{ '%.1f' | format(row.mean) if row.days else '–' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% if reading.regimes.changes %}
+    <h3 class="sub">Latest changes ({{ reading.regimes.change_count }} in the past year)</h3>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Confirmed on</th><th scope="col">From</th><th scope="col">To</th><th scope="col" class="num">Score</th></tr></thead>
+      <tbody>
+        {% for row in reading.regimes.changes %}
+        <tr><td>{{ row.date }}</td><td>{{ tag(row.from) }}</td><td>{{ tag(row.to) }}</td><td class="num">{{ '%.1f' | format(row.points) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+  </section>
+
+  <section class="panel p-log" id="log">
+    <header><h2>Daily log, past year</h2><span class="note">Component values 0–100, before weighting</span></header>
+    <div class="log" tabindex="0" role="group" aria-label="Daily log"><table>
+      <thead><tr><th scope="col">Date</th><th scope="col" class="num">Score</th><th scope="col">Day’s regime</th><th scope="col">Confirmed</th>{% for c in reading.components %}<th scope="col" class="num">{{ c.short }}</th>{% endfor %}<th scope="col" class="num">VIX close</th></tr></thead>
+      <tbody>
+        {% for row in reading.history | reverse %}
+        <tr><td>{{ row.date }}</td><td class="num">{{ '%.1f' | format(row.points) }}</td><td>{{ tag(row.raw) }}</td><td>{{ tag(row.confirmed) }}</td>{% for value in row.components %}<td class="num">{{ value }}</td>{% endfor %}<td class="num">{{ '–' if row.vix is none else '%.2f' | format(row.vix) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" id="model">
+    <header><h2>Model description</h2><span class="note"><a href="https://github.com/wiktorjl/turbulence">Source code</a></span></header>
+    <div class="spec">
+      <section>
+        <h3>Overview</h3>
+        <p>The score is a fixed-weight average of five daily volatility and stress measures, each mapped to 0–1. Four are ranked against their own past 252 observations, so the score says how stressed markets are <em>relative to the past year</em>, not in absolute terms. It carries no view on direction.</p>
+        <p>Everything is computed from daily bars after the US close. Nothing is fitted to future returns: the weights and cut-offs are fixed by hand, and the only estimated parameters are the GARCH coefficients and the return means and covariances, re-estimated every day.</p>
+      </section>
+
+      <section>
+        <h3>Composite <span>5 components</span></h3>
+        <div class="eq">S<sub>t</sub> = 100 · Σ<sub>i</sub> w<sub>i</sub> · x<sub>i,t</sub>      x<sub>i,t</sub> ∈ [0, 1]{% for c in components %}
+w = {{ '%.2f' | format(c.weight / 100) }}  {{ c.name }}{% endfor %}</div>
+        <p>Rank components use a rolling percentile rank with a strict inequality. The window includes day t, so the maximum is 251/252.</p>
+        <div class="eq">rank(z<sub>t</sub>) = #{ s ∈ (t−252, t] : z<sub>s</sub> &lt; z<sub>t</sub> } / 252</div>
+        <p>A day is scored only when all five components exist. From a cold start that takes about 351 trading days: 100 for the first turbulence and GARCH values, then 252 to rank them.</p>
+      </section>
+
+      <section>
+        <h3>Regime label <span>3-day filter</span></h3>
+        <div class="eq">{% for level in levels %}{{ '%-9s' | format(level.name) }} {{ '%3d' | format(level.start) }} ≤ S<sub>t</sub> {{ '≤' if loop.last else '<' }} {{ level.end }}
+{% endfor %}</div>
+        <p>The day’s regime comes straight from these cut-offs. The confirmed regime switches only on the third consecutive day that the score sits in the same new regime. This removes one- and two-day flips at the cost of a two-day lag.</p>
+      </section>
+
+      <section>
+        <h3>VIX level <span>25%</span></h3>
+        <div class="eq">x<sub>t</sub> = rank(VIX<sub>t</sub>)</div>
+        <p>The 30-day implied volatility of S&amp;P 500 options, ranked over one year. It is one of two forward-looking inputs. A VIX of 20 can rank high after a quiet year and low after a turbulent one.</p>
+      </section>
+
+      <section>
+        <h3>Cross-asset turbulence <span>25%</span></h3>
+        <div class="eq">d<sub>t</sub> = (r<sub>t</sub> − μ<sub>t</sub>)ᵀ Σ<sub>t</sub><sup>−1</sup> (r<sub>t</sub> − μ<sub>t</sub>) / n
+x<sub>t</sub> = rank(d<sub>t</sub>)</div>
+        <p>The Kritzman–Li index: the squared Mahalanobis distance of one day’s returns from their one-year distribution, across SPY, TLT, GLD, UUP and HYG (n = 5). It rises when moves are large for their own volatility, or when assets move together in unusual ways. r is the simple daily return on adjusted closes.</p>
+        <p>μ and Σ use a rolling window of up to 252 days (at least 100) that includes day t. Σ is a Ledoit–Wolf estimate, which shrinks the sample covariance towards a scaled identity matrix to keep the inverse stable. There is no smoothing, so this is the noisiest component.</p>
+      </section>
+
+      <section>
+        <h3>SPY realized volatility <span>20%</span></h3>
+        <div class="eq">v<sub>t</sub> = ½ ln(H<sub>t</sub>/L<sub>t</sub>)² − (2 ln 2 − 1) ln(C<sub>t</sub>/O<sub>t</sub>)²
+σ<sub>t</sub> = √( 252 · mean(v<sub>t−29</sub> … v<sub>t</sub>) )
+x<sub>t</sub> = rank(σ<sub>t</sub>)</div>
+        <p>The Garman–Klass estimator over 30 days, annualized. Using the high and low makes it more efficient than close-to-close volatility. It ignores overnight gaps, so it understates volatility when most of the move happens outside US hours.</p>
+      </section>
+
+      <section>
+        <h3>VIX term structure <span>15%</span></h3>
+        <div class="eq">x<sub>t</sub> = clip( (VIX<sub>t</sub>/VIX3M<sub>t</sub> − 0.9) / 0.2,  0, 1 )</div>
+        <p>The ratio of 30-day to 3-month implied volatility. Below 1 is contango, the usual state. Above 1 is backwardation, when near-term risk is priced above longer-term risk. The mapping is linear between 0.9 and 1.1 and flat outside, so this is the only component not ranked against the past year. It often sits at zero in quiet markets.</p>
+      </section>
+
+      <section>
+        <h3>SPY GARCH volatility <span>15%</span></h3>
+        <div class="eq">r<sub>t</sub> = μ + ε<sub>t</sub>,   ε<sub>t</sub> = σ<sub>t</sub> z<sub>t</sub>,   z<sub>t</sub> ~ Student t(ν)
+σ<sub>t</sub>² = ω + (α + γ · 1[ε<sub>t−1</sub> &lt; 0]) ε<sub>t−1</sub>² + β σ<sub>t−1</sub>²
+x<sub>t</sub> = rank(σ<sub>t</sub>)</div>
+        <p>A GJR-GARCH(1,1) fitted by maximum likelihood to daily log returns. The γ term lets losses raise volatility more than equal gains. The model is refitted every day on up to 252 returns (at least 100). σ<sub>t</sub> is driven by shocks up to day t−1, so a shock on day t reaches this component one day later.</p>
+      </section>
+
+      <section>
+        <h3>Look-ahead</h3>
+        <p>Every window ends on day t, and no full-sample statistic is used. The score needs day t’s close, so the earliest it can be acted on is the next session. Adjusted prices are rescaled after each dividend, which leaves returns, and so the score, essentially unchanged.</p>
+      </section>
+
+      <section>
+        <h3>Not in the score</h3>
+        <p>The repository also contains a hidden Markov model, a Hamilton switching model, an absorption ratio and Gaussian-mixture clustering. None of them feeds this score, and the page shows no output from them.</p>
+      </section>
+
+      <section>
+        <h3>Measured performance <span>Jan 2025 – Dec 2026</span></h3>
+        <p>Rank correlation with SPY volatility over the following days. 0 is no relation, 1 is perfect ordering.</p>
+        <div class="scroll" style="margin-top: 8px"><table>
+          <thead><tr><th scope="col">Signal</th><th scope="col" class="num">1D</th><th scope="col" class="num">5D</th><th scope="col" class="num">10D</th><th scope="col" class="num">21D</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">This score</th><td class="num">0.59</td><td class="num">0.69</td><td class="num">0.67</td><td class="num">0.62</td></tr>
+            <tr><th scope="row">VIX</th><td class="num">0.63</td><td class="num">0.67</td><td class="num">0.62</td><td class="num">0.55</td></tr>
+            <tr><th scope="row">VIX, 1Y rank</th><td class="num">0.66</td><td class="num">0.72</td><td class="num">0.69</td><td class="num">0.65</td></tr>
+          </tbody>
+        </table></div>
+        <p>The score ranks coming volatility well, but no better than VIX’s own one-year rank. Over 2009–24 it was behind VIX at every horizon. These are fixed results from a <a href="https://github.com/wiktorjl/turbulence/tree/master/docs/analysis/2026-12-effectiveness">December 2026 study</a>, not updated daily.</p>
+      </section>
+
+      <section>
+        <h3>Known limits</h3>
+        <ul>
+          <li>No signal on direction. Large rises are likelier after high readings, as well as large falls.</li>
+          <li>Ranks drop the absolute level. In 2009, with VIX averaging 31.5, the score never reached a confirmed Extreme.</li>
+          <li>The turbulence component has 25% of the weight but causes 78% of the variance in the score’s daily changes.</li>
+          <li>The five components overlap. They behave like about 2.3 independent signals.</li>
+          <li>A day with a missing price in any input gets no score.</li>
+          <li>No benefit was shown from sizing positions on the regime label.</li>
+        </ul>
+      </section>
+    </div>
+  </section>
 </main>
+{% endif %}
+
+<footer class="end">Updated after US markets close on trading days. Price data from Yahoo Finance. For information only, not investment advice.</footer>
 
 {% if reading %}
 <script nonce="{{ nonce }}">
 (() => {
   const LEVELS = {{ levels | tojson }};
+  const PARTS = {{ (components if reading.components else []) | map(attribute='short') | list | tojson }};
   const HISTORY = {{ reading.history | tojson }}.map(d => ({ ...d, time: Date.parse(d.date) }));
 
   const box = document.getElementById('chart');
-  const rows = document.getElementById('rows');
+  const track = document.getElementById('track');
   const buttons = [...document.querySelectorAll('.ranges button')];
   const format = options => {
     const f = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options });
     return d => f.format(d.time);
   };
-  const longDate = format({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const dayLabel = format({ month: 'short', day: 'numeric' });
   const monthLabel = format({ month: 'short' });
-  const levelFor = points => LEVELS.findLast(l => points >= l.start);
+  const nameOf = regime => LEVELS.find(l => l.regime === regime).name;
 
-  let months = 3, data = [], hover = null, moveTo = () => {};
+  let months = 12, data = [], hover = null, moveTo = () => {};
 
   const svgEl = (parent, name, attrs, text) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -233,91 +412,96 @@
     return parent.appendChild(el);
   };
 
-  // Evenly spaced dates for short ranges, first trading day of the month for a year.
+  // The line above the chart: the hovered day, or the latest one.
+  function showTrack(d) {
+    const items = [['Date', d.date], ['Score', d.points.toFixed(1)], ['Regime', nameOf(d.raw)], ['Confirmed', nameOf(d.confirmed)]];
+    if (d.vix !== null) items.push(['VIX close', d.vix.toFixed(2)]);
+    PARTS.forEach((name, i) => items.push([name, d.components[i]]));
+    track.replaceChildren(...items.map(([label, value]) => {
+      const span = document.createElement('span');
+      const b = document.createElement('b');
+      b.textContent = value;
+      span.append(`${label} `, b);
+      return span;
+    }));
+  }
+
+  // Trading days are evenly spaced; long ranges label the first one of each month.
   function ticks(plotWidth) {
-    if (months < 12) {
-      const DAY = 24 * 60 * 60 * 1000;
-      const days = (data.at(-1).time - data[0].time) / DAY;
-      const step = Math.max(1, Math.ceil(days / Math.min(7, Math.floor(plotWidth / 64))));
-      const first = Math.floor(days % step / 2);
-      return Array.from({ length: Math.floor((days - first) / step) + 1 },
-        (_, i) => ({ time: data[0].time + (first + i * step) * DAY })).map(d => [d, dayLabel(d)]);
+    if (months < 6) {
+      const step = Math.max(1, Math.ceil(data.length / Math.min(8, Math.floor(plotWidth / 64))));
+      return data.map((d, i) => [i, dayLabel(d)]).filter(([i]) => i % step === Math.floor(step / 2));
     }
-    const firsts = data.filter((d, i) => i && d.date.slice(0, 7) !== data[i - 1].date.slice(0, 7));
+    const firsts = data.map((d, i) => [i, monthLabel(d)]).filter(([i]) => i && data[i].date.slice(0, 7) !== data[i - 1].date.slice(0, 7));
     const step = Math.ceil(firsts.length / Math.floor(plotWidth / 44));
-    return firsts.filter((_, i) => i % step === 0).map(d => [d, monthLabel(d)]);
+    return firsts.filter((_, i) => i % step === 0);
   }
 
   function draw() {
     const width = box.clientWidth, height = box.clientHeight;
-    const m = { top: 24, right: 76, bottom: 28, left: 32 };
+    const m = { top: 10, right: 52, bottom: 42, left: 8 };
     if (width <= m.left + m.right) return;
     const right = width - m.right, bottom = height - m.bottom;
-    const t0 = data[0].time, t1 = data.at(-1).time;
-    const x = d => t1 === t0 ? right - 8 : m.left + 8 + (d.time - t0) / (t1 - t0) * (right - m.left - 16);
+    const slot = (right - m.left) / data.length;
+    const x = i => m.left + (i + .5) * slot;
     const y = points => bottom - points / 100 * (bottom - m.top);
 
     box.replaceChildren();
     const svg = svgEl(box, 'svg', { 'aria-hidden': 'true' });
 
-    for (const level of LEVELS) {
-      const top = y(level.end), size = y(level.start) - top;
-      const g = svgEl(svg, 'g', { class: level.regime });
-      svgEl(g, 'rect', { class: 'zone', x: m.left, y: top, width: right - m.left, height: size });
-      svgEl(g, 'rect', { class: 'edge', x: right + 2, y: top + 1, width: 4, height: size - 2, rx: 2 });
-      svgEl(g, 'text', { x: right + 14, y: top + size / 2, 'dominant-baseline': 'central' }, level.name);
+    for (const [i, label] of ticks(right - m.left)) {
+      svgEl(svg, 'line', { class: 'grid', x1: x(i), x2: x(i), y1: m.top, y2: bottom });
+      svgEl(svg, 'text', { x: Math.max(14, x(i)), y: height - 6, 'text-anchor': 'middle' }, label);
+    }
+    for (const points of [0, 100]) {
+      svgEl(svg, 'line', { class: 'grid', x1: m.left, x2: right, y1: y(points), y2: y(points) });
     }
     for (const points of [...LEVELS.map(l => l.start), 100]) {
-      svgEl(svg, 'line', { class: 'grid', x1: m.left, x2: right, y1: y(points), y2: y(points) });
-      svgEl(svg, 'text', { class: 'tick', x: m.left - 8, y: y(points), 'text-anchor': 'end', 'dominant-baseline': 'central' }, points);
-    }
-    for (const [d, label] of ticks(right - m.left)) {
-      svgEl(svg, 'text', { x: x(d), y: height - 6, 'text-anchor': 'middle' }, label);
+      svgEl(svg, 'text', { x: right + 8, y: y(points), 'dominant-baseline': 'central' }, points);
     }
 
-    const cross = svgEl(svg, 'line', { class: 'cross', y1: m.top, y2: bottom, visibility: 'hidden' });
-    svgEl(svg, 'path', { class: 'line', d: 'M' + data.map(d => `${x(d).toFixed(1)},${y(d.points).toFixed(1)}`).join('L') });
-    const dot = (parentLevel, attrs) => svgEl(svgEl(svg, 'g', { class: parentLevel.regime }), 'circle', { class: 'dot', ...attrs });
+    const line = data.map((d, i) => `${x(i).toFixed(1)},${y(d.points).toFixed(1)}`).join('L');
+    svgEl(svg, 'path', { class: 'area', d: `M${x(0)},${bottom}L${line}L${x(data.length - 1)},${bottom}Z` });
+    for (const level of LEVELS.slice(1)) {
+      svgEl(svg, 'line', { class: 'limit', x1: m.left, x2: right, y1: y(level.start), y2: y(level.start) });
+    }
+    const cross = svgEl(svg, 'line', { class: 'cross', y1: m.top, y2: bottom + 14, visibility: 'hidden' });
+    svgEl(svg, 'path', { class: 'line', d: `M${line}` });
+    for (const level of LEVELS.slice(1)) {
+      svgEl(svg, 'text', { class: 'name', x: m.left + 4, y: y(level.start) - 6 }, level.name);
+    }
+
+    // Confirmed regime under the plot, one block per unbroken run.
+    for (let i = 0, from = 0; i < data.length; i++) {
+      if (data[i + 1]?.confirmed === data[i].confirmed) continue;
+      const g = svgEl(svg, 'g', { class: data[i].confirmed });
+      svgEl(g, 'rect', { class: 'band', x: x(from) - slot / 2, y: bottom + 6, width: Math.max(1, (i - from + 1) * slot - 1), height: 8 });
+      from = i + 1;
+    }
 
     const last = data.at(-1);
-    dot(levelFor(last.points), { cx: x(last), cy: y(last.points), r: 6 });
-    // Put the label on the side of the dot that the line does not come from.
-    const falling = data.length > 1 && data.at(-2).points > last.points;
-    const below = falling && last.points > 10;
-    svgEl(svg, 'text', { class: 'last', x: x(last), y: y(last.points) + (below ? 24 : -14), 'text-anchor': 'middle' }, last.points);
+    svgEl(svg, 'circle', { class: 'dot', cx: x(data.length - 1), cy: y(last.points), r: 5 });
+    svgEl(svg, 'rect', { class: 'flag', x: right + 4, y: y(last.points) - 9, width: m.right - 6, height: 18 });
+    svgEl(svg, 'text', { class: 'flag-text', x: right + 8, y: y(last.points), 'dominant-baseline': 'central' }, last.points.toFixed(1));
 
-    const tip = document.createElement('div');
-    tip.className = 'tip';
-    tip.hidden = true;
-    tip.setAttribute('role', 'status');
-    box.append(tip);
     let hoverDot = null;
-
     moveTo = index => {
       hover = index;
-      hoverDot?.parentNode.remove();
+      hoverDot?.remove();
       hoverDot = null;
-      tip.hidden = index === null;
       cross.setAttribute('visibility', index === null ? 'hidden' : 'visible');
+      showTrack(data[index ?? data.length - 1]);
       if (index === null) return;
-      const d = data[index], level = levelFor(d.points), px = x(d);
-      cross.setAttribute('x1', px);
-      cross.setAttribute('x2', px);
-      hoverDot = dot(level, { cx: px, cy: y(d.points), r: 5 });
-      const value = document.createElement('strong');
-      const key = document.createElement('span');
-      key.className = `key ${level.regime}`;
-      value.append(key, `${d.points} · ${level.name}`);
-      tip.replaceChildren(value, longDate(d));
-      const left = px + 14 + tip.offsetWidth > width ? px - 14 - tip.offsetWidth : px + 14;
-      tip.style.left = `${Math.max(0, left)}px`;
+      cross.setAttribute('x1', x(index));
+      cross.setAttribute('x2', x(index));
+      hoverDot = svgEl(svg, 'circle', { class: 'dot', cx: x(index), cy: y(data[index].points), r: 5 });
     };
+    moveTo(null);
 
     box.onpointermove = event => {
       const px = event.clientX - box.getBoundingClientRect().left;
-      let best = 0;
-      data.forEach((d, i) => { if (Math.abs(x(d) - px) < Math.abs(x(data[best]) - px)) best = i; });
-      if (best !== hover) moveTo(best);
+      const index = Math.min(data.length - 1, Math.max(0, Math.floor((px - m.left) / slot)));
+      if (index !== hover) moveTo(index);
     };
   }
 
@@ -326,15 +510,7 @@
     const start = new Date(HISTORY.at(-1).time);
     start.setUTCMonth(start.getUTCMonth() - months);
     data = HISTORY.filter(d => d.time >= start.getTime());
-    hover = null;
     buttons.forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.months) === months));
-    rows.replaceChildren(...data.toReversed().map(d => {
-      const tr = document.createElement('tr');
-      for (const text of [longDate(d), d.points, levelFor(d.points).name]) {
-        tr.insertCell().textContent = text;
-      }
-      return tr;
-    }));
     draw();
   }
 
@@ -348,8 +524,8 @@
     moveTo(Math.min(data.length - 1, Math.max(0, (hover ?? data.length - (step < 0 ? 0 : 1)) + step)));
   });
 
-  show(3);
-  new ResizeObserver(() => { hover = null; draw(); }).observe(box);
+  show(12);
+  new ResizeObserver(draw).observe(box);
 
   // Keep a page that stays open up to date.
   setInterval(() => { if (!document.hidden && hover === null) location.reload(); }, 30 * 60 * 1000);
