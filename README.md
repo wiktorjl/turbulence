@@ -113,7 +113,7 @@ The container runs as UID 1000 and stores data in `/data`. Earlier images ran as
 
 ### Web page
 
-`turbulence serve` shows the latest score in plain language, with a chart of the past year. It needs the `web` extra (`pip install -e ".[web]"`) and data from `fetch-data` and `compute`. To run it on a server with automatic updates, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+`turbulence serve` shows the latest score on a dense, terminal-style page: score history, component breakdown, model inputs, regime changes, a daily log and a technical description of the model. It needs the `web` extra (`pip install -e ".[web]"`) and data from `fetch-data` and `compute`. To run it on a server with automatic updates, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Architecture
 

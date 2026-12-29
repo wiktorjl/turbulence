@@ -62,7 +62,7 @@ The package uses a `src` layout with setuptools. Entry point: `turbulence.cli:ma
 - **`tier2.py`** — Gaussian HMM (hmmlearn), GJR-GARCH(1,1) (arch library, scales returns to % for numerical stability), Hamilton regime-switching (statsmodels MarkovRegression). All have rolling-window variants.
 - **`tier3.py`** — `KritzmanLiTurbulence` (Mahalanobis distance with Ledoit-Wolf shrinkage), `AbsorptionRatio` (PCA on 500-day window), `RegimeClustering` (GMM with 5 rolling features).
 - **`composite.py`** — `CompositeScorer` combines 5 normalized components with configurable weights using simple fixed thresholds (0.25, 0.50, 0.75) and 3-day persistence filter to prevent whipsaw.
-- **`web.py`** — Flask page (`templates/index.html`) showing the latest stored score for a general audience. Read-only, self-contained HTML, works under any URL prefix. Deployed with the Podman units in `deploy/`; see `docs/DEPLOYMENT.md`.
+- **`web.py`** — Flask page (`templates/index.html`) showing the latest stored score, its components and a technical description of the model, styled like a market data terminal (dark only, monospace). The model text restates formulas and windows from `tier1.py`, `tier2.py`, `tier3.py` and `composite.py`, so update it when those change. Read-only, self-contained HTML, works under any URL prefix. Deployed with the Podman units in `deploy/`; see `docs/DEPLOYMENT.md`.
 - **`utils.py`** — Custom exceptions (`APIRateLimitError`, `MissingDataError`, `NumericalInstabilityError`), retry/rate-limit decorators, covariance matrix regularization.
 
 ## Configuration
